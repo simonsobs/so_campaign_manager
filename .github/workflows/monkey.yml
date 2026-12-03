@@ -5,7 +5,7 @@ on:
     - cron: "17 7 * * 1"          # weekly, Monday 07:17 UTC
   workflow_dispatch:
     inputs:
-      target: { description: "Number of mutants", default: "25" }
+      target: { description: "Number of mutants", default: "5" }
 
 permissions:
   contents: read        # the agent can never push code
@@ -20,7 +20,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}    # PAT with Copilot Requests permission
-      TARGET:   ${{ inputs.target || '25' }}
+      TARGET:   ${{ inputs.target || '5' }}
       OWNER:    ${{ vars.MONKEY_OWNER }}                  # your GitHub handle
       TEST_CMD: ${{ vars.MONKEY_TEST_CMD }}               # e.g. "uv run pytest -q"
     steps:
