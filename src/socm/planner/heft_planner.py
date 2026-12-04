@@ -125,6 +125,9 @@ class HeftPlanner(Planner):
 
         while lower_bound <= upper_bound:
             mid = (lower_bound + upper_bound) // 2
+            self._logger.debug(
+                "Binary search: planning with {} cores (search range {}-{})", mid, lower_bound, upper_bound
+            )
 
             test_plan, test_graph = self._calculate_plan(
                 campaign=campaign,
@@ -133,8 +136,13 @@ class HeftPlanner(Planner):
             )
 
             max_finish_time = max(entry.end_time for entry in test_plan)
+            fits = max_finish_time <= self._objective
+            self._logger.debug(
+                "Binary search: {} cores finish at {}, objective {}: {}",
+                mid, max_finish_time, self._objective, "fits" if fits else "too slow",
+            )
 
-            if max_finish_time <= self._objective:
+            if fits:
                 # This works! Try with fewer resources
                 best_ncores = mid
                 best_plan = test_plan
@@ -513,7 +521,8 @@ class HeftPlanner(Planner):
         resource_requirements: dict[str, list[float]],
         resources: range,
         resource_free: np.ndarray,
-        earlier_start: float
+        earlier_start: float,
+        workflow_name: str | None = None,
     ) -> tuple[int, float]:
         """Find the best resource slot for a workflow.
 
@@ -523,6 +532,8 @@ class HeftPlanner(Planner):
             resources: Available resource cores
             resource_free: Array tracking when each core becomes available
             earlier_start: Earliest allowed start time (from dependency constraints)
+            workflow_name: Name used in the log messages; ``workflow_idx`` is
+                only the workflow's position within its dependency level
 
         Returns:
             tuple of (best_core_index, earliest_start_time)
@@ -535,30 +546,37 @@ class HeftPlanner(Planner):
         best_core_idx = 0
         core_idx = 0
 
-        while (core_idx + cpus_required) <= len(resources):
+        label = workflow_name or f"workflow index {workflow_idx}"
+        ncores = len(resources)
+
+        while (core_idx + cpus_required) <= ncores:
             core_slice = slice(core_idx, core_idx + cpus_required)
+            cores_label = f"cores {core_idx}-{core_idx + cpus_required - 1} of {ncores}"
             start_time_candidate = max(resource_free[core_slice].max(), earlier_start)
             end_time_candidate = start_time_candidate + walltime
 
-            free_memory = self._get_free_memory(start_time_candidate, len(resources) / self._resources.cores_per_node)
+            free_memory = self._get_free_memory(start_time_candidate, ncores / self._resources.cores_per_node)
 
             if free_memory >= memory_required:
-                self._logger.debug(
-                    f"Workflow {workflow_idx}: candidate finish time {end_time_candidate}"
-                )
                 if end_time_candidate < min_end_time:
                     min_end_time = end_time_candidate
                     best_core_idx = core_idx
                 self._logger.debug(
-                    f"Workflow {workflow_idx}: minimum finish time {min_end_time}"
+                    "[{}] {}: start {}, finish {} (best so far {})",
+                    label, cores_label, start_time_candidate, end_time_candidate, min_end_time,
                 )
             else:
                 self._logger.debug(
-                    f"Insufficient memory: {free_memory} MB available, {memory_required} MB required"
+                    "[{}] {}: start {}, insufficient memory: {} MB free, {} MB required",
+                    label, cores_label, start_time_candidate, free_memory, memory_required,
                 )
 
             core_idx += cpus_required
 
+        self._logger.debug(
+            "[{}] chose cores {}-{} of {}: start {}, finish {}",
+            label, best_core_idx, best_core_idx + cpus_required - 1, ncores, min_end_time - walltime, min_end_time,
+        )
         return best_core_idx, min_end_time - walltime
 
     def _calculate_plan(
@@ -609,7 +627,8 @@ class HeftPlanner(Planner):
                         if entry.workflow.name in workflow.depends:
                             earliest_start = max(earliest_start, entry.end_time)
                 best_core_idx, start_time_actual = self._find_best_resource_slot(
-                    workflow_idx, requirements, cores, resource_free, earlier_start=earliest_start
+                    workflow_idx, requirements, cores, resource_free, earlier_start=earliest_start,
+                    workflow_name=workflow.name,
                 )
 
                 walltime = requirements["estimated_walltime"][workflow_idx]

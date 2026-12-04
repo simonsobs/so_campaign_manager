@@ -149,8 +149,6 @@ class LATSimWorkflow(Workflow):
             "--export=ALL",
             f"--ntasks={self.resources.ranks}",
             f"--cpus-per-task={self.resources.threads}",
-            "--distribution=block:block",
-            "--cpu-bind=none",
             self.executable,
         ]
         if self.subcommand:

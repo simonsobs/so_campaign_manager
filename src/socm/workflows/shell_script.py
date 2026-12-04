@@ -40,7 +40,7 @@ class ShellScriptWorkflow(Workflow):
         """
         srun = [
             "srun",
-            "--ntasks=1",
+            f"--ntasks={self.resources.ranks}",
             f"--cpus-per-task={self.resources.threads}",
             self.executable,
         ]
