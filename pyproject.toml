@@ -19,7 +19,7 @@ dependencies = [
     "click",
     "pytz",
     "scipy",
-    "slurmise; sys_platform != 'darwin'",
+    "slurmise>=1.0.0; sys_platform != 'darwin'",
     "humanfriendly",
     "loguru"
 ]

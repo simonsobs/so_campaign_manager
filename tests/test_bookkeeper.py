@@ -631,3 +631,78 @@ def test_record_skips_failed_or_unidentified_workflows(mock_parse_slurm_job_meta
 
     mock_parse_slurm_job_metadata.assert_not_called()
     bookkeeper._slurmise.raw_record.assert_not_called()
+
+
+# ─── recording in slurmise ───────────────────────────────────────────────────
+
+def _sacct_step(step_id, elapsed, rss_mb, tasks):
+    return {
+        "step": {"id": step_id},
+        "time": {"elapsed": elapsed},
+        "tasks": {"count": tasks},
+        "tres": {"requested": {"max": [{"type": "mem", "count": rss_mb * 2**20}]}},
+    }
+
+
+@patch("socm.bookkeeper.bookkeeper.JobData")
+def test_record_reads_the_step_with_the_real_slurmise(mock_job_data, real_slurmise_parser, monkeypatch):
+    """
+    Call the installed slurmise, faking only sacct. The other tests mock slurmise,
+    so they cannot notice a change in its function signature.
+    """
+    sacct = MagicMock(return_value={"jobs": [{
+        "job_id": 1181754,
+        "name": "pilot",
+        "state": {"current": ["RUNNING"]},
+        "required": {"CPUs": 112, "memory_per_cpu": {}, "memory_per_node": {}},
+        "steps": [_sacct_step("1181754.4", 60, 10, 1), _sacct_step("1181754.5", 120, 300, 2)],
+    }]})
+    monkeypatch.setattr(real_slurmise_parser, "get_slurm_job_sacct", sacct)
+    workflow = _wf(1)
+    workflow.resources = {"ranks": 2, "threads": 4}
+    workflow.get_numeric_fields.return_value = []
+    workflow.get_categorical_fields.return_value = []
+    workflow.get_command.return_value = "true"
+    bk = _make_bk([])
+    bk._dryrun = False
+    bk._slurmise = MagicMock()
+    bk._workflows_state = {1: States.DONE}
+    bk._workflows_execids = {1: "1181754.5"}
+
+    bk._record(workflow)
+
+    sacct.assert_called_once_with("1181754")
+    recorded = mock_job_data.call_args.kwargs
+    assert recorded["slurm_id"] == "1181754.5"
+    assert recorded["runtime"] == 2  # minutes
+    assert recorded["memory"] == 600  # MB, over both tasks
+    bk._slurmise.raw_record.assert_called_once_with(job_data=mock_job_data.return_value)
+
+
+@patch("socm.bookkeeper.bookkeeper.sleep", lambda _: mt.Event().wait(0.01))
+def test_run_finishes_when_recording_fails():
+    """Recording is only bookkeeping: an error there must not stop the campaign."""
+    wf1, wf2 = _wf(1), _wf(2)
+    bk = _make_bk([_batch([_entry(wf1, 0, 30)], [1]), _batch([_entry(wf2, 30, 60)], [2])])
+    bk._campaign["campaign"].workflows = [wf1, wf2]
+    bk._enactor.enact.side_effect = lambda workflows: bk.state_update_cb(
+        workflow_ids=[wf.id for wf in workflows], new_state=States.DONE
+    )
+    bk._record = MagicMock(side_effect=ValueError("Could not parse json from sacct"))
+
+    runner = mt.Thread(target=bk.run, daemon=True)
+    runner.start()
+    runner.join(timeout=5)
+    hung = runner.is_alive()
+    if hung:
+        # Let run() exit, so its threads do not block the test session.
+        bk._campaign["state"] = States.FAILED
+        runner.join(timeout=5)
+
+    assert not hung, "Bookkeeper.run() did not return"
+    assert bk.get_campaign_state() == States.DONE
+    # Each workflow is tried once and released, and its failure is logged.
+    assert bk._record.call_args_list == [mock.call(wf1), mock.call(wf2)]
+    assert bk._workflows_to_monitor == []
+    logged = bk._logger.warning.call_args_list + bk._logger.exception.call_args_list
+    assert len(logged) == 2

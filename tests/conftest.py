@@ -126,6 +126,16 @@ def mock_parse_slurm_job_metadata():
 
 
 @pytest.fixture
+def real_slurmise_parser(monkeypatch):
+    """Use the installed slurmise's ``parse_slurm_job_metadata`` instead of the mock above."""
+    for name in ("slurmise", "slurmise.slurm"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    slurm = pytest.importorskip("slurmise.slurm")
+    monkeypatch.setattr("socm.bookkeeper.bookkeeper.parse_slurm_job_metadata", slurm.parse_slurm_job_metadata)
+    return slurm
+
+
+@pytest.fixture
 def mock_context():
     """Create a fixture that returns a mock Context class."""
     with mock.patch("socm.workflows.ml_mapmaking.Context") as mocked:
