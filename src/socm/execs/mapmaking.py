@@ -34,6 +34,12 @@ def get_parser(parser: ArgumentParser) -> ArgumentParser:
         action="store_true",
         help="Enable dry run for faster development. This flag does not actually run the campaign.",
     )
+    parser.add_argument(
+        "--enactor",
+        choices=["rp", "slurm"],
+        default="rp",
+        help="Execution backend: RADICAL-Pilot ('rp') or the native pilot ('slurm').",
+    )
     return parser
 
 
@@ -47,7 +53,7 @@ def _main(args: Namespace) -> None:
     Parameters
     ----------
     args : Namespace
-        Parsed command-line arguments containing ``toml`` and ``dry_run``.
+        Parsed command-line arguments containing ``toml``, ``dry_run`` and ``enactor``.
     """
     # Import here to avoid loading radical.pilot at CLI startup (not available on macOS)
     from socm.bookkeeper import Bookkeeper
@@ -95,7 +101,8 @@ def _main(args: Namespace) -> None:
         policy=policy,
         target_resource=target_resource,
         deadline=humanfriendly.parse_timespan(config["campaign"]["deadline"]) / 60,
-        dryrun=args.dry_run
+        dryrun=args.dry_run,
+        enactor=args.enactor,
     )
 
     b.run()

@@ -103,6 +103,7 @@ def test_record(mocked_logger, mocked_init, mock_slurmise, mock_parse_slurm_job_
 
     bookkeeper = Bookkeeper()
     bookkeeper._workflows_execids = {1: "1181754.5"}
+    bookkeeper._workflows_state = {1: States.DONE}
     bookkeeper._logger = mocked_logger
     bookkeeper._slurmise = mock_slurmise
     bookkeeper._dryrun = False
@@ -149,6 +150,7 @@ def test_record_dryrun(mocked_logger, mocked_init, mock_slurmise, mock_parse_slu
 
     bookkeeper = Bookkeeper()
     bookkeeper._workflows_execids = {1: "1181754.5"}
+    bookkeeper._workflows_state = {1: States.DONE}
     bookkeeper._logger = mocked_logger
     bookkeeper._slurmise = mock_slurmise
     bookkeeper._dryrun = True
@@ -177,6 +179,7 @@ def test_record_list_categorical_field(mocked_logger, mocked_init, mock_slurmise
 
     bookkeeper = Bookkeeper()
     bookkeeper._workflows_execids = {1: "1181754.5"}
+    bookkeeper._workflows_state = {1: States.DONE}
     bookkeeper._logger = mocked_logger
     bookkeeper._slurmise = mock_slurmise
     bookkeeper._dryrun = False
@@ -209,6 +212,7 @@ def test_record_excludes_depends_from_categorical(mocked_logger, mocked_init, mo
 
     bookkeeper = Bookkeeper()
     bookkeeper._workflows_execids = {1: "1181754.5"}
+    bookkeeper._workflows_state = {1: States.DONE}
     bookkeeper._logger = mocked_logger
     bookkeeper._slurmise = mock_slurmise
     bookkeeper._dryrun = False
@@ -547,3 +551,25 @@ def test_terminate_records_workflows_reported_done_during_enactor_shutdown():
     bk._record.assert_called_once_with(wf1)
     assert bk._workflows_to_monitor == []
     assert bk._unavail_resources == []
+
+
+@patch("socm.bookkeeper.bookkeeper.parse_slurm_job_metadata")
+def test_record_skips_failed_or_unidentified_workflows(mock_parse_slurm_job_metadata):
+    """Failed workflows and workflows without a SLURM step are not recorded."""
+    bookkeeper = Bookkeeper.__new__(Bookkeeper)
+    bookkeeper._dryrun = False
+    bookkeeper._logger = MagicMock()
+    bookkeeper._slurmise = MagicMock()
+    workflow = MagicMock()
+    workflow.id = 1
+
+    bookkeeper._workflows_execids = {1: "1181754.5"}
+    bookkeeper._workflows_state = {1: States.FAILED}
+    bookkeeper._record(workflow)
+
+    bookkeeper._workflows_execids = {1: None}
+    bookkeeper._workflows_state = {1: States.DONE}
+    bookkeeper._record(workflow)
+
+    mock_parse_slurm_job_metadata.assert_not_called()
+    bookkeeper._slurmise.raw_record.assert_not_called()

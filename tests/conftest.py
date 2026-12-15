@@ -328,3 +328,90 @@ def campaign_config():
         },
     }
     return config
+
+
+# ---------------------------------------------------------------------------
+# Fake SLURM commands for the native pilot tests.
+# ---------------------------------------------------------------------------
+_FAKE_SRUN = r"""#!/bin/bash
+# Record the srun options, then run the payload (everything after the options).
+opts=()
+chdir=""
+while [[ $# -gt 0 && "$1" == --* ]]; do
+    opts+=("$1")
+    case "$1" in --chdir=*) chdir="${1#--chdir=}";; esac
+    shift
+done
+echo "${opts[*]}" >> "$FAKE_SLURM_DIR/srun.log"
+export SLURM_STEP_ID=$$ SLURM_PROCID=0
+[ -n "$chdir" ] && cd "$chdir"
+exec "$@"
+"""
+
+_FAKE_SBATCH = r"""#!/bin/bash
+# Run the batch script in the background as job 4242.
+script="${@: -1}"
+if [ -n "$FAKE_SBATCH_FAIL" ]; then echo "sbatch: error: $FAKE_SBATCH_FAIL" >&2; exit 1; fi
+cp "$script" "$FAKE_SLURM_DIR/last.sbatch"
+out=$(grep -- '--output=' "$script" | sed 's/.*--output=//')
+SLURM_JOB_ID=4242 nohup bash "$script" > "$out" 2>&1 &
+echo $! > "$FAKE_SLURM_DIR/job.pid"
+echo "4242;fakecluster"
+"""
+
+_FAKE_SQUEUE = r"""#!/bin/bash
+pid=$(cat "$FAKE_SLURM_DIR/job.pid" 2>/dev/null)
+if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo RUNNING; fi
+"""
+
+_FAKE_SCANCEL = r"""#!/bin/bash
+echo "$1" >> "$FAKE_SLURM_DIR/scancel.log"
+pid=$(cat "$FAKE_SLURM_DIR/job.pid" 2>/dev/null)
+[ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null
+exit 0
+"""
+
+
+@pytest.fixture
+def fake_slurm(tmp_path, monkeypatch):
+    """
+    Put fake ``sbatch``/``squeue``/``scancel``/``srun`` first on ``PATH``.
+
+    ``sbatch`` runs the script in the background as job 4242, ``squeue``
+    reports it ``RUNNING`` while that process lives, ``scancel`` sends it
+    SIGTERM, and ``srun`` logs its options to ``srun.log`` and runs the
+    payload locally. The allocation looks like one node with 8 CPUs.
+    """
+    import os
+
+    fake_dir = tmp_path / "fake_slurm"
+    bin_dir = fake_dir / "bin"
+    bin_dir.mkdir(parents=True)
+    for name, body in (
+        ("srun", _FAKE_SRUN),
+        ("sbatch", _FAKE_SBATCH),
+        ("squeue", _FAKE_SQUEUE),
+        ("scancel", _FAKE_SCANCEL),
+    ):
+        path = bin_dir / name
+        path.write_text(body)
+        path.chmod(0o755)
+
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_SLURM_DIR", str(fake_dir))
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    monkeypatch.setenv("SLURM_JOB_NUM_NODES", "1")
+    monkeypatch.setenv("SLURM_CPUS_ON_NODE", "8")
+    monkeypatch.delenv("SLURM_MEM_PER_NODE", raising=False)
+    monkeypatch.delenv("SLURM_MEM_PER_CPU", raising=False)
+    for var in ("SOCM_SLURM_ACCOUNT", "SOCM_SLURM_PARTITION", "SOCM_SLURM_QOS", "SOCM_PILOT_SANDBOX"):
+        monkeypatch.delenv(var, raising=False)
+    yield fake_dir
+
+    # Make sure no fake job outlives the test.
+    pid_file = fake_dir / "job.pid"
+    if pid_file.exists():
+        try:
+            os.kill(int(pid_file.read_text()), 9)
+        except (OSError, ValueError):
+            pass

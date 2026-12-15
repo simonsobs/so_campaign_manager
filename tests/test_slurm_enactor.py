@@ -1,0 +1,260 @@
+"""Tests for socm.enactor.slurm_enactor (native pilot client)."""
+
+import os
+import threading
+import time
+from pathlib import Path
+from unittest import mock
+from unittest.mock import Mock
+
+import pytest
+
+from socm.core.models import Resource, ResourceSpec, Workflow
+from socm.enactor.slurm_enactor import SlurmEnactor
+from socm.pilot.launch import LaunchProfile
+from socm.resources import TigerResource
+from socm.utils.states import States
+
+
+# --------------------------------------------------------------------------- #
+# Fixtures and helpers
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def resource():
+    """A one-node resource with 8 cores, matching the fake allocation."""
+    return Resource(
+        name="test",
+        nodes=4,
+        cores_per_node=8,
+        memory_per_node=64000,
+        launch=LaunchProfile(account="acct", pre_exec=["echo pre-exec"]),
+    )
+
+
+def _workflow(wid, script, ranks=1, threads=1, **resources):
+    workflow = Mock(spec=Workflow)
+    workflow.id = wid
+    workflow.name = f"wf{wid}"
+    workflow.executable = "sh"
+    workflow.subcommand = ""
+    workflow.environment = None
+    workflow.base_path = None
+    workflow.resources = ResourceSpec(ranks=ranks, threads=threads, **resources)
+    workflow.get_arguments = Mock(return_value=["-c", script])
+    return workflow
+
+
+class Recorder:
+    """Collect enactor callbacks the way the bookkeeper does."""
+
+    def __init__(self):
+        self.states = {}
+        self.step_ids = {}
+        self.lock = threading.Lock()
+
+    def state_update_cb(self, workflow_ids, new_state, **kwargs):
+        with self.lock:
+            for wid in workflow_ids:
+                self.states[wid] = new_state
+
+    def workflowid_update_cb(self, workflow_ids, step_ids, **kwargs):
+        with self.lock:
+            for wid, sid in zip(workflow_ids, step_ids):
+                self.step_ids[wid] = sid
+
+    def wait_final(self, wids, timeout=30):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with self.lock:
+                if all(self.states.get(w) in (States.DONE, States.FAILED) for w in wids):
+                    return
+            time.sleep(0.05)
+        raise AssertionError(f"workflows not final: {self.states}")
+
+
+def _enactor(tmp_path, **kwargs):
+    kwargs.setdefault("poll_interval", 0.05)
+    kwargs.setdefault("queue_poll_interval", 0.1)
+    kwargs.setdefault("stop_timeout", 10)
+    enactor = SlurmEnactor(sid="socm.session.test", sandbox_root=str(tmp_path / "sandbox"), **kwargs)
+    recorder = Recorder()
+    enactor.register_state_cb(recorder.state_update_cb)
+    enactor.register_state_cb(recorder.workflowid_update_cb)
+    return enactor, recorder
+
+
+# --------------------------------------------------------------------------- #
+# Unit tests
+# --------------------------------------------------------------------------- #
+def test_batch_script(tmp_path, resource, monkeypatch):
+    monkeypatch.setenv("SOCM_SLURM_QOS", "vshort")
+    enactor, _ = _enactor(tmp_path)
+    profile = enactor._profile(resource)
+    from socm.pilot.channel import FileChannel
+
+    channel = FileChannel(str(tmp_path / "p"))
+    script = Path(enactor._write_batch_script(channel, profile, nodes=3, walltime=90)).read_text()
+
+    assert script.startswith("#!/bin/bash\n")
+    assert "--mem" not in script  # Tiger rejects --mem=0
+    for line in (
+        "#SBATCH --job-name=socm.socm.session.test",
+        "#SBATCH --nodes=3",
+        "#SBATCH --time=90",
+        f"#SBATCH --output={channel.root}/pilot.out",
+        "#SBATCH --account=acct",
+        "#SBATCH --qos=vshort",
+        "#SBATCH --exclusive",
+        "echo pre-exec",
+        f"-m socm.pilot.agent {channel.root}",
+    ):
+        assert line in script
+    assert "--partition" not in script
+    assert script.index("echo pre-exec") < script.index("exec ")
+
+
+def test_profile_environment_overrides(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOCM_SLURM_ACCOUNT", "other")
+    monkeypatch.setenv("SOCM_SLURM_PARTITION", "cpu")
+    enactor, _ = _enactor(tmp_path)
+    profile = enactor._profile(TigerResource())
+    assert (profile.account, profile.partition, profile.cpu_bind) == ("other", "cpu", "none")
+    # The resource's own profile is untouched.
+    assert TigerResource().launch.account == "simonsobs"
+
+
+@mock.patch("socm.enactor.slurm_enactor.subprocess.run")
+def test_submit_parses_job_id(mocked_run, tmp_path):
+    enactor, _ = _enactor(tmp_path)
+    mocked_run.return_value = Mock(returncode=0, stdout="123456;tiger\n", stderr="")
+    assert enactor._submit("script") == "123456"
+    assert mocked_run.call_args[0][0] == ["sbatch", "--parsable", "script"]
+
+    mocked_run.return_value = Mock(returncode=1, stdout="", stderr="invalid account")
+    with pytest.raises(RuntimeError, match="invalid account"):
+        enactor._submit("script")
+
+    mocked_run.return_value = Mock(returncode=0, stdout="garbage", stderr="")
+    with pytest.raises(RuntimeError, match="job ID"):
+        enactor._submit("script")
+
+
+def test_enact_without_pilot_fails_workflow(tmp_path):
+    enactor, recorder = _enactor(tmp_path)
+    enactor.enact([_workflow(1, "true")])
+    assert recorder.states == {1: States.FAILED}
+    assert enactor.get_status(1) == {1: States.FAILED}
+    assert enactor._to_monitor == []
+
+
+# --------------------------------------------------------------------------- #
+# End-to-end tests with fake SLURM commands
+# --------------------------------------------------------------------------- #
+def test_batch_pilot_end_to_end(fake_slurm, tmp_path, resource):
+    enactor, recorder = _enactor(tmp_path)
+    try:
+        enactor.setup(resource=resource, walltime=10, cores=8, execution_schema="batch")
+        pilot = enactor._pilot
+        assert pilot.job_id == "4242"
+        assert pilot.owns_job
+
+        workflows = [
+            _workflow(1, "echo one", ranks=2, threads=2, memory=1000),
+            _workflow(2, "exit 4", threads=4),
+        ]
+        enactor.enact(workflows)
+        assert recorder.states == {1: States.EXECUTING, 2: States.EXECUTING}
+        recorder.wait_final([1, 2])
+
+        # More work arrives while the pilot is alive.
+        enactor.enact([_workflow(3, "echo three"), workflows[0]])
+        recorder.wait_final([3])
+
+        assert recorder.states == {1: States.DONE, 2: States.FAILED, 3: States.DONE}
+        assert recorder.step_ids[1].startswith("4242.")
+        assert recorder.step_ids[2].startswith("4242.")
+        assert enactor._execution_status[2]["info"]["exit_code"] == 4
+
+        srun_log = Path(os.path.join(fake_slurm, "srun.log")).read_text()
+        assert "--job-name=workflow.1 --ntasks=2 --cpus-per-task=2 --exact --cpu-bind=cores --mem-per-cpu=250M" in srun_log
+        assert srun_log.count("--job-name=workflow.1") == 1
+
+        enactor.teardown()
+        assert enactor._pilot is None
+        assert Path(os.path.join(fake_slurm, "scancel.log")).read_text().strip() == "4242"
+        assert pilot.channel.read_heartbeat()["state"] == "DONE"
+    finally:
+        enactor.terminate()
+
+
+def test_inherited_allocation_runs_local_agent(fake_slurm, tmp_path, resource, monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "999")
+    enactor, recorder = _enactor(tmp_path)
+    try:
+        enactor.setup(resource=resource, walltime=10, cores=8, execution_schema="remote")
+        pilot = enactor._pilot
+        assert (pilot.job_id, pilot.owns_job) == ("999", False)
+        assert pilot.proc is not None
+        assert pilot.channel.read_config()["walltime"] is None
+
+        enactor.enact([_workflow(1, "true")])
+        recorder.wait_final([1])
+        assert recorder.states[1] == States.DONE
+        assert recorder.step_ids[1].startswith("999.")
+
+        enactor.teardown()
+        assert pilot.proc.poll() == 0
+        assert not os.path.exists(os.path.join(fake_slurm, "scancel.log"))
+    finally:
+        enactor.terminate()
+
+
+def test_lost_pilot_fails_running_workflows(fake_slurm, tmp_path, resource):
+    enactor, recorder = _enactor(tmp_path)
+    try:
+        enactor.setup(resource=resource, walltime=10, cores=8)
+        enactor.enact([_workflow(1, "sleep 3")])
+        # Kill the job without letting the agent report anything.
+        os.kill(int(Path(os.path.join(fake_slurm, "job.pid")).read_text()), 9)
+        recorder.wait_final([1], timeout=10)
+        assert recorder.states[1] == States.FAILED
+        assert "no longer in the queue" in enactor._execution_status[1]["info"]["error"]
+    finally:
+        enactor.terminate()
+
+
+def test_gpu_workflow_on_cpu_resource_fails(fake_slurm, tmp_path, resource):
+    enactor, recorder = _enactor(tmp_path)
+    try:
+        enactor.setup(resource=resource, walltime=10, cores=8)
+        enactor.enact([_workflow(1, "true", gpus=1)])
+        assert recorder.states[1] == States.FAILED
+    finally:
+        enactor.terminate()
+
+
+def test_setup_fails_when_job_dies_before_running(fake_slurm, tmp_path, resource, monkeypatch):
+    monkeypatch.setenv("SOCM_PILOT_PYTHON", "false")
+    enactor, _ = _enactor(tmp_path)
+    with pytest.raises(RuntimeError, match="failed to start"):
+        enactor.setup(resource=resource, walltime=10, cores=8)
+    enactor.terminate()
+
+
+def test_setup_raises_when_sbatch_fails(fake_slurm, tmp_path, resource, monkeypatch):
+    monkeypatch.setenv("FAKE_SBATCH_FAIL", "invalid account")
+    enactor, _ = _enactor(tmp_path)
+    with pytest.raises(RuntimeError, match="invalid account"):
+        enactor.setup(resource=resource, walltime=10, cores=8)
+    enactor.terminate()
+
+
+def test_terminate_stops_active_pilot(fake_slurm, tmp_path, resource):
+    enactor, recorder = _enactor(tmp_path)
+    enactor.setup(resource=resource, walltime=10, cores=8)
+    enactor.enact([_workflow(1, "sleep 30")])
+    start = time.time()
+    enactor.terminate()
+    assert time.time() - start < 20
+    assert recorder.states[1] == States.FAILED
+    assert enactor._pilot is None

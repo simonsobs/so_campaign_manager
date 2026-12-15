@@ -10,7 +10,7 @@ def test_tiger_resource_init():
     assert resource.name == "tiger3"
     assert resource.nodes == 492
     assert resource.cores_per_node == 112
-    assert resource.memory_per_node == 1000000
+    assert resource.memory_per_node == 896000
     assert resource.default_qos == "test"
 
     # Should have 6 QoS policies

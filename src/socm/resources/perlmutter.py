@@ -1,4 +1,5 @@
 from ..core import QosPolicy, Resource
+from ..pilot import LaunchProfile
 
 
 class PerlmutterResource(Resource):
@@ -39,6 +40,11 @@ class PerlmutterResource(Resource):
     cores_per_node: int = 128
     memory_per_node: int = 1000000  # in MB
     default_qos: str = "regular"
+    # CPU nodes by default; GPU tasks need ``constraint="gpu"``. The account is
+    # user specific and comes from ``SOCM_SLURM_ACCOUNT``.
+    launch: LaunchProfile = LaunchProfile(
+        handlers=["cpu", "memory", "gpu"], constraint="cpu", qos="regular"
+    )
 
     def __init__(self, **data):
         super().__init__(**data)
