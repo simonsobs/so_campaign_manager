@@ -3,6 +3,7 @@ from unittest import mock
 from unittest.mock import MagicMock, patch
 
 import networkx as nx
+import pytest
 
 from socm.bookkeeper import Bookkeeper
 from socm.core.models import Batch, PlanEntry, PlanResult, ResourceSpec
@@ -409,6 +410,63 @@ def test_run_ends_failed_when_a_workflow_fails():
 
     assert bk.get_campaign_state() == States.FAILED
     bk.terminate.assert_called_once()
+
+
+def _two_batch_bk():
+    """Workflow 1 finishes as soon as it is enacted; workflow 2, in the next batch, keeps running."""
+    wf1, wf2 = _wf(1), _wf(2)
+    bk = _make_bk([_batch([_entry(wf1, 0, 30)], [1]), _batch([_entry(wf2, 30, 60)], [2])])
+    bk._campaign["campaign"].workflows = [wf1, wf2]
+
+    def enact(workflows):
+        for wf in workflows:
+            bk.state_update_cb(workflow_ids=[wf.id], new_state=States.DONE if wf.id == 1 else States.EXECUTING)
+    bk._enactor.enact.side_effect = enact
+    return bk
+
+
+def _assert_run_ends_failed(bk):
+    """run() must return by itself, with the campaign FAILED and both threads stopped."""
+    runner = mt.Thread(target=bk.run, daemon=True)
+    runner.start()
+    runner.join(timeout=5)
+    hung = runner.is_alive()
+    if hung:
+        # Let run() exit, so its threads do not block the test session.
+        bk._campaign["state"] = States.FAILED
+        runner.join(timeout=5)
+
+    assert not hung, "Bookkeeper.run() did not return"
+    assert bk.get_campaign_state() == States.FAILED
+    bk._logger.exception.assert_called()
+    bk._enactor.terminate.assert_called_once()
+    assert not bk._work_thread.is_alive()
+    assert not bk._monitoring_thread.is_alive()
+
+
+@pytest.mark.parametrize("method", ["setup", "enact", "teardown"])
+@patch("socm.bookkeeper.bookkeeper.sleep", lambda _: mt.Event().wait(0.01))
+def test_run_ends_failed_when_the_enactor_raises(method):
+    """
+    An enactor error, e.g. a rejected sbatch, stops the work thread. No workflow
+    would reach a final state after that, so the campaign must fail, not hang.
+    """
+    bk = _two_batch_bk()
+    getattr(bk._enactor, method).side_effect = RuntimeError(f"{method} failed")
+
+    _assert_run_ends_failed(bk)
+
+    bk._enactor.setup.assert_called_once()  # the second batch is not started
+
+
+@pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
+@patch("socm.bookkeeper.bookkeeper.sleep", lambda _: mt.Event().wait(0.01))
+def test_run_ends_failed_when_the_monitor_raises():
+    """An error in the monitor thread fails the campaign, and run() does not raise it."""
+    bk = _two_batch_bk()
+    bk._release_finished = MagicMock(side_effect=RuntimeError("monitor failed"))
+
+    _assert_run_ends_failed(bk)
 
 
 def test_monitor_does_not_record_failed_workflows():
