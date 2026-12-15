@@ -50,7 +50,7 @@ class LaunchProfile(BaseModel):
     partition: str | None = None
     qos: str | None = None
     constraint: str | None = None
-    sbatch_args: list[str] = Field(default_factory=lambda: ["--exclusive", "--mem=0"])
+    sbatch_args: list[str] = Field(default_factory=lambda: ["--exclusive"])
     pre_exec: list[str] = Field(default_factory=list)
 
 

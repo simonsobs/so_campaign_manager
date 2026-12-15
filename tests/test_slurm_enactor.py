@@ -96,6 +96,7 @@ def test_batch_script(tmp_path, resource, monkeypatch):
     script = Path(enactor._write_batch_script(channel, profile, nodes=3, walltime=90)).read_text()
 
     assert script.startswith("#!/bin/bash\n")
+    assert "--mem" not in script  # Tiger rejects --mem=0
     for line in (
         "#SBATCH --job-name=socm.socm.session.test",
         "#SBATCH --nodes=3",
@@ -104,7 +105,6 @@ def test_batch_script(tmp_path, resource, monkeypatch):
         "#SBATCH --account=acct",
         "#SBATCH --qos=vshort",
         "#SBATCH --exclusive",
-        "#SBATCH --mem=0",
         "echo pre-exec",
         f"-m socm.pilot.agent {channel.root}",
     ):
