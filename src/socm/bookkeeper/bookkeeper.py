@@ -164,6 +164,16 @@ class Bookkeeper:
         self._work_thread = None  # Private attribute that will hold the thread
         self._monitoring_thread = None  # Private attribute that will hold the thread
 
+    def _run_thread(self, target):
+        """Run a thread's target; an unexpected error fails the campaign."""
+        try:
+            target()
+        except Exception:
+            self._logger.exception("Unexpected error, failing the campaign")
+            with self._exec_state_lock:
+                self._campaign["state"] = States.FAILED
+            self._planning_done.set()
+
     def _get_campaign_requirements(self) -> dict[int, dict[str, float]]:
         """
         Compute resource requirements for each workflow in the campaign.
@@ -616,7 +626,11 @@ class Bookkeeper:
 
         # Callbacks the enactor delivered while it shut down arrived after the
         # monitor's last pass; every thread has stopped, so release them here.
-        self._release_finished()
+        try:
+            self._release_finished()
+        except Exception:
+            self._logger.exception("Could not release the finished workflows")
+
 
     def run(self):
         """
@@ -632,11 +646,15 @@ class Bookkeeper:
                 for workflow in self._campaign["campaign"].workflows:
                     self._workflows_state[workflow.id] = States.NEW
             self._prof.prof("bookkeper_start", uid=self._uid)
+
             self._logger.info("Starting work thread")
-            self._work_thread = mt.Thread(target=self.work, name=f"bookkeeper-{self._uid}-work")
+            self._work_thread = mt.Thread(target=self._run_thread, args=(self.work,),
+            name=f"bookkeeper-{self._uid}-work")
             self._work_thread.start()
+
             self._logger.info("Starting monitor thread")
-            self._monitoring_thread = mt.Thread(target=self.monitor, name=f"bookkeeper-{self._uid}-monitor")
+            self._monitoring_thread = mt.Thread(target=self._run_thread, args=(self.monitor,),
+            name=f"bookkeeper-{self._uid}-monitor")
             self._monitoring_thread.start()
             self._prof.prof("bookkeper_started", uid=self._uid)
 

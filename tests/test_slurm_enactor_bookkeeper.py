@@ -41,7 +41,12 @@ def _run(campaign, tmp_path, monkeypatch):
     runner = threading.Thread(target=bookkeeper.run, daemon=True)
     runner.start()
     runner.join(timeout=60)
-    assert not runner.is_alive(), "campaign did not finish"
+    hung = runner.is_alive()
+    if hung:
+        # Let run() exit, so its threads do not block the test session.
+        bookkeeper._campaign["state"] = States.FAILED
+        runner.join(timeout=30)
+    assert not hung, "campaign did not finish"
     return bookkeeper
 
 
@@ -63,3 +68,13 @@ def test_failed_workflow_fails_campaign(fake_slurm, tmp_path, monkeypatch):
 
     assert bookkeeper.get_campaign_state() == States.FAILED
     assert bookkeeper.get_workflows_state()[3] == States.FAILED
+
+
+def test_rejected_pilot_job_fails_campaign(fake_slurm, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_SBATCH_FAIL", "Invalid account")
+    campaign, marker = _campaign(tmp_path)
+    bookkeeper = _run(campaign, tmp_path, monkeypatch)
+
+    assert bookkeeper.get_campaign_state() == States.FAILED
+    assert set(bookkeeper.get_workflows_state().values()) == {States.NEW}
+    assert not marker.exists()
