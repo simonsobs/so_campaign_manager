@@ -68,6 +68,20 @@ class TestCLIHelp:
         args = parser.parse_args(["lat-mapmaking", "-t", "test.toml", "--dry-run"])
         assert args.dry_run is True
 
+    def test_enactor_flag(self):
+        """Test that the enactor defaults to RADICAL-Pilot and accepts slurm."""
+        import pytest
+
+        from socm.__main__ import get_parser
+
+        parser = get_parser()
+
+        assert parser.parse_args(["lat-mapmaking", "-t", "test.toml"]).enactor == "rp"
+        args = parser.parse_args(["lat-mapmaking", "-t", "test.toml", "--enactor", "slurm"])
+        assert args.enactor == "slurm"
+        with pytest.raises(SystemExit):
+            parser.parse_args(["lat-mapmaking", "-t", "test.toml", "--enactor", "pbs"])
+
     def test_no_radical_import_at_parser_level(self):
         """Test that importing the parser doesn't trigger radical imports."""
         # This test verifies that we can import and use the parser

@@ -12,7 +12,7 @@ from slurmise.job_parse.file_parsers import FileMD5
 from slurmise.slurm import parse_slurm_job_metadata
 
 from ..core import Campaign, PlanEntry, Workflow
-from ..enactor import DryrunEnactor, RPEnactor
+from ..enactor import DryrunEnactor, registered_enactors
 from ..planner import HeftPlanner
 from ..resources import registered_resources
 from ..utils.log import get_logger
@@ -92,8 +92,13 @@ class Bookkeeper:
     deadline : float
         Maximum walltime (in minutes) for the entire campaign.
     dryrun : bool, optional
-        If True, use a dry-run enactor instead of RADICAL-Pilot.
+        If True, use a dry-run enactor, overriding ``enactor``.
         Defaults to False.
+    enactor : str, optional
+        Name of the execution backend to use when ``dryrun`` is False. One of
+        the keys in ``socm.enactor.registered_enactors`` (``"rp"`` for
+        RADICAL-Pilot, ``"slurm"`` for the native SLURM enactor). Defaults to
+        ``"rp"``.
     """
 
     def __init__(
@@ -103,6 +108,7 @@ class Bookkeeper:
         target_resource: str,
         deadline: float,
         dryrun: bool = False,
+        enactor: str = "rp",
     ):
         self._campaign = {"campaign": campaign, "state": States.NEW}
         self._session_id = ru.generate_id("socm.session", mode=ru.ID_PRIVATE)
@@ -141,7 +147,10 @@ class Bookkeeper:
 
         self._workflows_to_monitor = []
         self._est_end_times = {}
-        self._enactor = RPEnactor(sid=self._session_id) if not dryrun else DryrunEnactor(sid=self._session_id)
+        if dryrun:
+            self._enactor = DryrunEnactor(sid=self._session_id)
+        else:
+            self._enactor = registered_enactors[enactor](sid=self._session_id)
         self._dryrun = dryrun
         self._enactor.register_state_cb(self.state_update_cb)
         self._enactor.register_state_cb(self.workflowid_update_cb)
@@ -259,10 +268,18 @@ class Bookkeeper:
         if self._dryrun:
             return
 
-        self._logger.debug(
-            f"Recording workflow {workflow.id} with execid {self._workflows_execids[workflow.id]}"
-        )
-        slurm_id, step_id = self._workflows_execids[workflow.id].split(".")
+        # Failed runs are not representative of the workflow's needs, and a
+        # workflow that never started has no SLURM step to look up.
+        execid = self._workflows_execids.get(workflow.id)
+        if self._workflows_state.get(workflow.id) is not States.DONE or not execid:
+            self._logger.warning(
+                f"Not recording workflow {workflow.id}: state "
+                f"{self._workflows_state.get(workflow.id)}, execid {execid}"
+            )
+            return
+
+        self._logger.debug(f"Recording workflow {workflow.id} with execid {execid}")
+        slurm_id, step_id = execid.split(".")
         workflow_metadata = parse_slurm_job_metadata(
             slurm_id=slurm_id,
             step_name=step_id,

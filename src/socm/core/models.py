@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Union, get_args, get_origin
 import networkx as nx
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
+from ..pilot.launch import LaunchProfile
+
 if TYPE_CHECKING:
     from radical.pilot import TaskDescription
 
@@ -78,6 +80,8 @@ class Resource(BaseModel):
     cores_per_node: int
     memory_per_node: int
     qos: list[QosPolicy] = Field(default_factory=list)
+    # How the native pilot requests the allocation and launches job steps.
+    launch: LaunchProfile = Field(default_factory=LaunchProfile)
     _existing_jobs: dict[str, list[tuple[str, int, int]]] = PrivateAttr(default_factory=dict)
 
     def fits_in_qos(self, walltime: int, cores: int) -> QosPolicy | None:

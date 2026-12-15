@@ -1,4 +1,5 @@
 from ..core import QosPolicy, Resource
+from ..pilot import LaunchProfile
 
 
 class TigerResource(Resource):
@@ -48,6 +49,10 @@ class TigerResource(Resource):
     cores_per_node: int = 112
     memory_per_node: int = 1000000  # in MB
     default_qos: str = "test"
+    # ``--cpu-bind=none`` and per-CPU memory match the patched RADICAL-Pilot
+    # srun launch method used on Tiger 3. QoS is assigned by SLURM from the
+    # walltime, so it is not requested explicitly.
+    launch: LaunchProfile = LaunchProfile(account="simonsobs", cpu_bind="none")
 
     def __init__(self, **data):
         super().__init__(**data)
