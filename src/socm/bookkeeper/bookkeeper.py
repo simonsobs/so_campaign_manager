@@ -292,7 +292,7 @@ class Bookkeeper:
         slurm_id, step_id = execid.split(".")
         workflow_metadata = parse_slurm_job_metadata(
             slurm_id=slurm_id,
-            step_name=step_id,
+            step_id=step_id,
         )
 
         numerical_fields = {
@@ -569,7 +569,10 @@ class Bookkeeper:
             if state in CFINAL:
                 finished.append((workflow, resource))
                 if state == States.DONE:
-                    self._record(workflow)
+                    try:
+                        self._record(workflow)
+                    except Exception:
+                        self._logger.exception("Workflow {} not recorded", workflow.id)
                 self._logger.info("Workflow {} finished", workflow.id)
 
         if finished:
