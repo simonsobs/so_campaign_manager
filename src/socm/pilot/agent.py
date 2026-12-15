@@ -84,6 +84,9 @@ class PilotAgent:
         )
         cpus_on_node = int(os.environ.get("SLURM_CPUS_ON_NODE", "0"))
         mem_per_node = int(os.environ.get("SLURM_MEM_PER_NODE", "0"))
+        if not mem_per_node:
+            # Sites with a default per CPU (e.g. Tiger) only export that value.
+            mem_per_node = cpus_on_node * int(os.environ.get("SLURM_MEM_PER_CPU", "0"))
 
         cores = nodes * cpus_on_node or int(config.get("cores", 0))
         memory = nodes * mem_per_node or config.get("memory")

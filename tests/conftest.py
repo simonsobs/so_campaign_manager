@@ -403,6 +403,7 @@ def fake_slurm(tmp_path, monkeypatch):
     monkeypatch.setenv("SLURM_JOB_NUM_NODES", "1")
     monkeypatch.setenv("SLURM_CPUS_ON_NODE", "8")
     monkeypatch.delenv("SLURM_MEM_PER_NODE", raising=False)
+    monkeypatch.delenv("SLURM_MEM_PER_CPU", raising=False)
     for var in ("SOCM_SLURM_ACCOUNT", "SOCM_SLURM_PARTITION", "SOCM_SLURM_QOS", "SOCM_PILOT_SANDBOX"):
         monkeypatch.delenv(var, raising=False)
     yield fake_dir

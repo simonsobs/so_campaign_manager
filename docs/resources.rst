@@ -78,7 +78,7 @@ The primary SO mapmaking resource. Pre-configured as ``TigerResource``.
      - 112
      -
    * - Memory per node
-     - 1 000 000
+     - 896 000
      - MB
 
 **QoS tiers:**

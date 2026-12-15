@@ -24,7 +24,8 @@ class TigerResource(Resource):
     cores_per_node : int
         CPU cores per node (112).
     memory_per_node : int
-        Memory per node in MB (1 000 000).
+        Memory a whole-node job gets by default, in MB: 8 000 per core
+        (896 000).
     default_qos : str
         Default QoS name used when no specific policy is required (``"test"``).
 
@@ -47,7 +48,7 @@ class TigerResource(Resource):
     name: str = "tiger3"
     nodes: int = 492
     cores_per_node: int = 112
-    memory_per_node: int = 1000000  # in MB
+    memory_per_node: int = 896000  # in MB
     default_qos: str = "test"
     # ``--cpu-bind=none`` and per-CPU memory match the patched RADICAL-Pilot
     # srun launch method used on Tiger 3. QoS is assigned by SLURM from the

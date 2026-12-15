@@ -50,7 +50,14 @@ def fake_popen():
 
 @pytest.fixture
 def no_slurm_env(monkeypatch):
-    for var in ("SLURM_JOB_NUM_NODES", "SLURM_NNODES", "SLURM_CPUS_ON_NODE", "SLURM_MEM_PER_NODE", "SLURM_JOB_ID"):
+    for var in (
+        "SLURM_JOB_NUM_NODES",
+        "SLURM_NNODES",
+        "SLURM_CPUS_ON_NODE",
+        "SLURM_MEM_PER_NODE",
+        "SLURM_MEM_PER_CPU",
+        "SLURM_JOB_ID",
+    ):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -77,6 +84,18 @@ def test_capacity_from_slurm_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("SLURM_MEM_PER_NODE", "1000")
     agent, _ = _agent(tmp_path, cores=4, memory=10)
     assert (agent._cores, agent._memory) == (224, 2000)
+
+
+def test_capacity_from_memory_per_cpu(no_slurm_env, monkeypatch, tmp_path):
+    """Tiger exports only SLURM_MEM_PER_CPU; it wins over the configured memory."""
+    monkeypatch.setenv("SLURM_JOB_NUM_NODES", "2")
+    monkeypatch.setenv("SLURM_CPUS_ON_NODE", "112")
+    monkeypatch.setenv("SLURM_MEM_PER_CPU", "8000")
+    agent, _ = _agent(tmp_path, cores=224, memory=2000000)
+    assert (agent._cores, agent._memory) == (224, 2 * 896000)
+    # A whole-node task without a memory request must fit on the node.
+    assert agent._launcher.profile.default_mem_per_cpu == 8000
+    assert agent._task_memory(_task("a", cores=112)) == 896000
 
 
 def test_capacity_falls_back_to_config(no_slurm_env, tmp_path):
