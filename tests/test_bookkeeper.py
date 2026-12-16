@@ -255,6 +255,12 @@ def test_verify_objective_fails_when_makespan_exceeds_deadline():
     bk = _make_bk([batch], objective=100.0)
     assert bk._verify_objective() is False
 
+def test_verify_objective_passes_when_makespan_equals_deadline():
+    wf = _wf(1)
+    batch = _batch([_entry(wf, 0, 150)], [1])
+    bk = _make_bk([batch], objective=150.0)
+    assert bk._verify_objective() is True
+
 
 # ─── state_update_cb ─────────────────────────────────────────────────────────
 
