@@ -136,7 +136,7 @@ class MLMapmakingWorkflow(Workflow):
         options for every field set in the workflow configuration that is not
         part of the excluded set (``area``, ``output_dir``, ``executable``,
         ``query``, ``id``, ``environment``, ``resources``, ``datasize``,
-        ``preprocess_config``).
+        ``preprocess_config``, ``base_path``).
 
         ``file://`` URI values are resolved to absolute paths. List values are
         joined with commas.
@@ -171,7 +171,8 @@ class MLMapmakingWorkflow(Workflow):
                 "environment",
                 "resources",
                 "datasize",
-                "preprocess_config"
+                "preprocess_config",
+                "base_path",
             ]:
                 arguments.append(f"--{k}={v}")
         return arguments

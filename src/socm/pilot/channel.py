@@ -54,7 +54,7 @@ class FileChannel:
         <root>/tasks/new/<uid>.json   submitted tasks
         <root>/tasks/claimed/         tasks picked up by the agent
         <root>/state/<uid>.json       task states (written by the agent)
-        <root>/outputs/<uid>/         task stdout/stderr and step id
+        <root>/outputs/<uid>/         step id, and the sandbox of a task that names none
 
     Every write is atomic (see :func:`atomic_write_json`) and every file has a
     single writer, so no locking is needed across hosts.

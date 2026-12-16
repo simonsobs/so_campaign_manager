@@ -204,15 +204,16 @@ class PilotAgent:
 
     def _launch(self, task: TaskDescription) -> None:
         output_dir = self._channel.output_dir(task.uid)
+        # Every task runs in a directory of its own, even if the description names none.
+        task.sandbox = task.sandbox or output_dir
         try:
-            if task.sandbox:
-                os.makedirs(task.sandbox, exist_ok=True)
+            os.makedirs(task.sandbox, exist_ok=True)
             cmd = self._launcher.command(task, output_dir)
             env = os.environ.copy()
             env.update(self._launcher.environment(task))
             with (
-                open(os.path.join(output_dir, "stdout"), "w") as out,
-                open(os.path.join(output_dir, "stderr"), "w") as err,
+                open(task.stdout_path, "w") as out,
+                open(task.stderr_path, "w") as err,
             ):
                 proc = subprocess.Popen(cmd, stdout=out, stderr=err, env=env)
         except Exception as ex:

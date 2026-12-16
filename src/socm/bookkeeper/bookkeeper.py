@@ -304,7 +304,7 @@ class Bookkeeper:
 
         categorical_fields = {}
         for field in workflow.get_categorical_fields(
-            avoid_attributes=["executable", "name", "context", "output_dir", "query", "depends"]
+            avoid_attributes=["executable", "name", "context", "output_dir", "query", "depends", "base_path"]
         ):
             val = getattr(workflow, field)
             self._logger.debug(f"Processing categorical field {field} with value {val}")

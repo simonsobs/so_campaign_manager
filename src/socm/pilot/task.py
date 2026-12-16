@@ -63,8 +63,20 @@ class TaskDescription(BaseModel):
         """Total memory requested by the task in MB (``0`` when unspecified)."""
         return self.ranks * self.mem_per_rank if self.mem_per_rank else 0
 
+    @property
+    def stdout_path(self) -> str:
+        """File in the sandbox that receives the task's standard output."""
+        return os.path.join(self.sandbox or "", f"{self.uid}.out")
+
+    @property
+    def stderr_path(self) -> str:
+        """File in the sandbox that receives the task's standard error."""
+        return os.path.join(self.sandbox or "", f"{self.uid}.err")
+
     @classmethod
-    def from_workflow(cls, workflow, uid: str | None = None) -> "TaskDescription":
+    def from_workflow(
+        cls, workflow, uid: str | None = None, sandbox_root: str | None = None
+    ) -> "TaskDescription":
         """
         Build a task from a campaign :class:`~socm.core.models.Workflow`.
 
@@ -78,6 +90,9 @@ class TaskDescription(BaseModel):
             The workflow to translate.
         uid : str, optional
             Task identifier. Defaults to ``"workflow.<id>"``.
+        sandbox_root : str, optional
+            Directory the task's sandbox, ``<workflow name>.<id>``, is created
+            in when the workflow has no ``base_path``.
 
         Returns
         -------
@@ -96,9 +111,10 @@ class TaskDescription(BaseModel):
         arguments += [str(arg) for arg in workflow.get_arguments()]
 
         sandbox = None
-        base_path = getattr(workflow, "base_path", None)
-        if base_path:
-            sandbox = os.path.join(base_path, f"{workflow.name}.{workflow.id}")
+        root = getattr(workflow, "base_path", None) or sandbox_root
+        if root:
+            # Absolute, because the agent does not run where socm was started.
+            sandbox = os.path.join(os.path.abspath(root), f"{workflow.name}.{workflow.id}")
 
         return cls(
             uid=uid or f"workflow.{workflow.id}",
