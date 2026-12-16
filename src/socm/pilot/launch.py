@@ -235,6 +235,6 @@ class SrunLauncher:
             "set -e",
         ]
         lines += task.pre_exec
-        lines.append("exec " + shlex.join([task.executable] + task.arguments))
+        lines.append("exec " + shlex.join(shlex.split(task.executable) + task.arguments))
         cmd += ["bash", "-c", "\n".join(lines)]
         return cmd
