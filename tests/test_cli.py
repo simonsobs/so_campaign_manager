@@ -1,6 +1,6 @@
 """Tests for socm CLI that don't require radical.pilot."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 import toml
@@ -134,3 +134,62 @@ def test_enactor_option_reaches_the_bookkeeper(tmp_path, command, option, config
 
     assert bookkeeper.call_args.kwargs["enactor"] == expected
     bookkeeper.return_value.run.assert_called_once_with()
+
+
+def _campaign_resources(path, command, option, config, dump):
+    """Run ``command`` on ``config`` and return the resources of the workflows it creates."""
+    with open(path, "w") as f:
+        dump(config, f)
+    args = get_parser().parse_args([command, option, str(path)])
+    with patch("socm.bookkeeper.Bookkeeper") as bookkeeper, patch("socm.workflows.ml_mapmaking._load_context"):
+        SUBCOMMANDS[command]._main(args)
+    return [workflow.resources for workflow in bookkeeper.call_args.kwargs["campaign"].workflows]
+
+
+@pytest.mark.parametrize(
+    ("command", "option", "section", "stage", "dump"),
+    [
+        (
+            "lat-mapmaking",
+            "--toml",
+            "campaign",
+            {"ml-mapmaking": {"context": "ctx", "area": "area", "output_dir": "out", "preprocess_config": "pre"}},
+            toml.dump,
+        ),
+        ("spectra", "--yaml", "stages", {"s1": {"executable": "x", "script": "x", "depends": None}}, yaml.safe_dump),
+        ("lat-sims", "--yaml", "stages", {"s1": {"type": "shell-script", "script": "x"}}, yaml.safe_dump),
+    ],
+)
+def test_memory_without_a_unit_is_mb(tmp_path, command, option, section, stage, dump):
+    """Every campaign command reads a bare memory number as MB."""
+    stage = {name: {**values, "resources": {**RESOURCES, "memory": "80000"}} for name, values in stage.items()}
+    config = {"campaign": dict(CAMPAIGN)}
+    config.setdefault(section, {}).update(stage)
+
+    (resources,) = _campaign_resources(tmp_path / "campaign", command, option, config, dump)
+
+    assert resources.memory == 80000
+
+
+def test_spectra_stages_can_share_resources(tmp_path):
+    """Stages using one YAML anchor for their resources each get the converted values once."""
+    stage = {"executable": "x", "script": "x", "depends": None, "resources": RESOURCES}
+    config = {"campaign": CAMPAIGN, "stages": {"s1": stage, "s2": dict(stage)}}  # dumped with an anchor
+
+    resources = _campaign_resources(tmp_path / "campaign", "spectra", "--yaml", config, yaml.safe_dump)
+
+    assert [(r.memory, r.runtime) for r in resources] == [(1000, 10), (1000, 10)]
+
+
+def test_null_tests_can_share_resources(tmp_path):
+    """Null tests using the resources table of their subcampaign each get the converted values once."""
+    names = ["mission-tests", "wafer-tests"]
+    config = {"campaign": {**CAMPAIGN, "ml-null-tests": {"resources": RESOURCES, **{name: {} for name in names}}}}
+    factories = {f"ml-null-tests.{name}": Mock(**{"get_workflows.return_value": []}) for name in names}
+
+    with patch.dict("socm.execs.mapmaking.registered_workflows", factories):
+        _campaign_resources(tmp_path / "campaign", "lat-mapmaking", "--toml", config, toml.dump)
+
+    for factory in factories.values():
+        resources = factory.get_workflows.call_args.args[0]["resources"]
+        assert (resources["memory"], resources["runtime"]) == (1000, 10)

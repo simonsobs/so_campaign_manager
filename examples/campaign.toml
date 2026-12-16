@@ -21,8 +21,8 @@ interpol = 'nearest'
 [campaign.ml-mapmaking.resources]
 ranks = 70
 threads = 8
-memory = "4800000"  # in MBs
-runtime = "7h" # in seconds
+memory = "4800GB"
+runtime = "7h"
 [campaign.ml-null-tests]
 context = "file:///scratch/gpfs/SIMONSOBS/users/ip8725/tmp/latml/use_this_local.yaml"
 area = "file:///scratch/gpfs/SIMONSOBS/so/science-readiness/footprint/v20250306//lat_iso/so_geometry_deep56_v20250306_lat_f090.fits"
@@ -43,21 +43,21 @@ nsplits=4 # Multiple of 2. We take the total duration, break it into chunk_durat
 [campaign.ml-null-tests.mission-tests.resources]
 ranks = 35
 threads = 8
-memory = "2400000"  # in MBs
-runtime = "4h" # in seconds
+memory = "2400GB"
+runtime = "4h"
 [campaign.ml-null-tests.wafer-tests]
 chunk_nobs=10 # This is based on the start timestamp of the query. Always in days
 nsplits=4 # Multiple of 2. We take the total duration, break it to chunk_durations and assign each chunk to a split randomly. Based on the null test have a default assignment strategy.
 [campaign.ml-null-tests.wafer-tests.resources]
 ranks = 12
 threads = 8
-memory = "80000"  # in MBs
-runtime = "4h" # in seconds
+memory = "80GB"
+runtime = "4h"
 [campaign.ml-null-tests.direction-tests]
 chunk_nobs=10 # This is based on the start timestamp of the query. Always in days
 nsplits=4 # Multiple of 2. We take the total duration, break it to chunk_durations and assign each chunk to a split randomly. Based on the null test have a default assignment strategy.
 [campaign.ml-null-tests.direction-tests.resources]
 ranks = 17
 threads = 8
-memory = "80000"  # in MBs
-runtime = "4h" # in seconds
+memory = "80GB"
+runtime = "4h"

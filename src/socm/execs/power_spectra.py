@@ -4,6 +4,7 @@ import humanfriendly
 import yaml
 
 from socm.core.models import DAG, Campaign
+from socm.utils.misc import parse_memory
 from socm.workflows import SpectraWorkflow
 
 
@@ -63,10 +64,9 @@ def _main(args: Namespace) -> None:
     campaign_dag = DAG()
     last_workflow_id = 1
     for workflow_name, workflow_config in config['stages'].items():
-        workflow_config["resources"]["memory"] = (
-                humanfriendly.parse_size(workflow_config["resources"]["memory"])
-                // 1000000
-            )
+        # Stages can share one resources table; copy it, so it is converted only once.
+        workflow_config["resources"] = dict(workflow_config["resources"])
+        workflow_config["resources"]["memory"] = parse_memory(workflow_config["resources"]["memory"], workflow_name)
         workflow_config["resources"]["runtime"] = (
                 humanfriendly.parse_timespan(workflow_config["resources"]["runtime"])
                 / 60

@@ -1,8 +1,34 @@
 """Tests for socm.utils.misc module."""
 
+import humanfriendly
 import pytest
+from loguru import logger
 
-from socm.utils.misc import get_query_from_file, get_workflow_entries, read_par_file
+from socm.utils.misc import get_query_from_file, get_workflow_entries, parse_memory, read_par_file
+
+
+@pytest.mark.parametrize(
+    ("value", "expected", "warns"),
+    [("80GB", 80000, False), ("80G", 80000, False), ("80000", 80000, True), (80000, 80000, True)],
+)
+def test_parse_memory(value, expected, warns):
+    """Memory is converted to MB; a number without a unit is MB, with a warning."""
+    messages = []
+    sink = logger.add(messages.append, level="WARNING")
+    try:
+        assert parse_memory(value, "stage1") == expected
+    finally:
+        logger.remove(sink)
+
+    assert len(messages) == warns
+    assert all("stage1" in message and "has no unit" in message for message in messages)
+
+
+@pytest.mark.parametrize("value", ["abc", "-5GB"])
+def test_parse_memory_rejects_invalid_sizes(value):
+    """A value that is not a size is an error, not a guess."""
+    with pytest.raises(humanfriendly.InvalidSize):
+        parse_memory(value, "stage1")
 
 
 def test_get_workflow_entries_empty_dict():

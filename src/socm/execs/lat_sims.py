@@ -11,7 +11,7 @@ import humanfriendly
 import yaml
 
 from socm.core.models import DAG, Campaign, Workflow
-from socm.utils.misc import read_par_file
+from socm.utils.misc import parse_memory, read_par_file
 from socm.workflows import registered_workflows
 
 # Stage keys that keep their matrix placeholders as written.
@@ -182,10 +182,7 @@ def _build_workflow(
 ) -> Workflow:
     """Turn one expanded stage config into a workflow. ``workflow_config`` is modified."""
     workflow_config.pop("type", None)
-    workflow_config["resources"]["memory"] = (
-            humanfriendly.parse_size(workflow_config["resources"]["memory"])
-            // 1000000
-        )
+    workflow_config["resources"]["memory"] = parse_memory(workflow_config["resources"]["memory"], name)
     workflow_config["resources"]["runtime"] = (
             humanfriendly.parse_timespan(workflow_config["resources"]["runtime"])
             / 60

@@ -38,7 +38,7 @@ Create ``my_first_campaign.toml`` with one ML mapmaking workflow:
    [campaign.ml-mapmaking.resources]
    ranks = 1
    threads = 32
-   memory = "80G"     # a size with a unit; a bare number is bytes
+   memory = "80G"     # a size with a unit; a bare number is MB
    runtime = "2h"     # a duration; a bare number is seconds
 
    [campaign.ml-mapmaking.environment]

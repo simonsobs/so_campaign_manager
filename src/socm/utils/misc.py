@@ -1,8 +1,36 @@
 import ast
+import re
 from pathlib import Path
 from typing import Any
 
+import humanfriendly
 import networkx as nx
+from loguru import logger
+
+
+def parse_memory(value: str | float, name: str) -> int:
+    """
+    Convert a ``memory`` value from a campaign file to MB.
+
+    A number without a unit is taken as MB, with a warning.
+
+    Parameters
+    ----------
+    value : str or float
+        The value from the file, e.g. ``"80GB"``.
+    name : str
+        Workflow or stage name, used in the warning.
+
+    Returns
+    -------
+    int
+        Memory in MB.
+    """
+    text = str(value).strip()
+    if re.fullmatch(r"\d+(\.\d+)?", text):
+        logger.warning("{}: memory '{}' has no unit, assuming MB. Write it as '{}MB'.", name, text, text)
+        text += "MB"
+    return humanfriendly.parse_size(text) // 1_000_000
 
 
 def parse_comma_separated_fields(config: dict, fields_to_parse: list[str]) -> dict:
