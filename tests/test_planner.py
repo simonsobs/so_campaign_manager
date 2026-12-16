@@ -497,6 +497,24 @@ def test_split_plan_single_batch(mocked_init):
 
 
 @mock.patch.object(HeftPlanner, "__init__", return_value=None)
+def test_split_plan_entry_ending_at_the_limit_stays_in_the_batch(mocked_init):
+    """An entry ending exactly at max_walltime does not start a new batch."""
+    planner = HeftPlanner(None, None, None)
+    w1 = Workflow(name="W1", executable="exe", context="ctx", subcommand="sub", id=1)
+    w2 = Workflow(name="W2", executable="exe", context="ctx", subcommand="sub", id=2)
+    plan = [
+        PlanEntry(workflow=w1, cores=range(4), memory=100, start_time=0, end_time=50),
+        PlanEntry(workflow=w2, cores=range(4), memory=100, start_time=50, end_time=100),
+    ]
+    graph = nx.DiGraph()
+    graph.add_nodes_from([1, 2])
+
+    batches = planner._split_plan_into_batches(plan, graph, max_walltime=100)
+
+    assert len(batches) == 1
+
+
+@mock.patch.object(HeftPlanner, "__init__", return_value=None)
 def test_split_plan_multi_batch(mocked_init):
     """Entries spanning two windows produce two batches; cross-batch edge is dropped."""
     planner = HeftPlanner(None, None, None)
@@ -556,6 +574,26 @@ def test_split_plan_early_start_triggers_split(mocked_init):
 # ------------------------------------------------------------------------------
 # _plan_with_qos_optimization
 # ------------------------------------------------------------------------------
+@mock.patch.object(HeftPlanner, "__init__", return_value=None)
+def test_binary_search_accepts_makespan_equal_to_the_objective(mocked_init):
+    """8 cores finish exactly at the deadline, so 8 is the minimum, not 9."""
+    planner = HeftPlanner(None, None, None)
+    planner._objective = 100
+    w1 = Workflow(name="W1", executable="exe", context="ctx", subcommand="sub", id=1)
+
+    def calculate_plan(campaign, resources, resource_requirements):
+        # 800 core-minutes of work that scales perfectly.
+        entry = PlanEntry(workflow=w1, cores=resources, memory=100, start_time=0, end_time=800 / len(resources))
+        return [entry], nx.DiGraph()
+
+    with mock.patch.object(planner, "_calculate_plan", side_effect=calculate_plan):
+        ncores, plan, _ = planner._binary_search_resources(
+            campaign=MagicMock(), resource_requirements={}, lower_bound=4, upper_bound=16
+        )
+
+    assert ncores == 8
+    assert plan[0].end_time == 100
+
 
 @mock.patch.object(HeftPlanner, "__init__", return_value=None)
 def test_plan_with_qos_optimization_single_fit(mocked_init):
@@ -726,6 +764,33 @@ def test_plan_with_qos_optimization_infeasible_workflow_too_long(mocked_init):
             requested_resources=200,
         )
 
+
+@mock.patch.object(HeftPlanner, "__init__", return_value=None)
+def test_plan_with_qos_optimization_uses_qos_with_exactly_enough_cores(mocked_init):
+    """A QoS whose max_cores equals the needed cores can be used for splitting."""
+    planner = HeftPlanner(None, None, None)
+    planner._logger = MagicMock()
+    planner._objective = 10000  # Exceeds any single QoS window
+
+    planner._resources = TigerResource()
+    planner._resources.qos = [
+        QosPolicy(name="short", max_walltime=200, max_jobs=50, max_cores=500),
+        QosPolicy(name="long", max_walltime=400, max_jobs=50, max_cores=100),
+    ]
+
+    w1 = Workflow(name="W1", executable="exe", context="ctx", subcommand="sub", id=1)
+    mock_plan = [PlanEntry(workflow=w1, cores=range(100), memory=1000, start_time=0, end_time=150)]
+    mock_graph = nx.DiGraph()
+    mock_graph.add_node(1)
+
+    with mock.patch.object(planner, "_binary_search_resources", return_value=(100, mock_plan, mock_graph)):
+        result = planner._plan_with_qos_optimization(
+            campaign=MagicMock(),
+            resource_requirements={1: {"req_cpus": 100, "req_memory": 1000, "req_walltime": 150}},
+            requested_resources=200,
+        )
+
+    assert result.qos.name == "long"
 
 # ------------------------------------------------------------------------------
 # _plan_batch_mode
