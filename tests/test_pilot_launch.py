@@ -133,3 +133,12 @@ def test_payload_pre_exec_failure_stops_task(tmp_path):
     assert result.returncode != 0
     assert result.stdout == "pre\n"
     assert not (tmp_path / "ran").exists()
+
+
+def test_payload_splits_the_executable_but_not_the_arguments(tmp_path):
+    """Workflows may set options in ``executable``, e.g. ``"python -u"`` in SpectraWorkflow."""
+    task = TaskDescription(uid="t", executable="sh -u", arguments=["-c", 'echo "$1"', "sh", "a b"])
+    result = _run_payload(SrunLauncher(LaunchProfile()).command(task, str(tmp_path)), tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "a b\n"
