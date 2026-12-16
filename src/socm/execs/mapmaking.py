@@ -4,7 +4,7 @@ import humanfriendly
 import toml
 
 from socm.core.models import DAG, Campaign
-from socm.utils.misc import get_workflow_entries, parse_comma_separated_fields
+from socm.utils.misc import get_workflow_entries, parse_comma_separated_fields, parse_memory
 from socm.workflows import registered_workflows, subcampaign_map
 
 
@@ -65,10 +65,9 @@ def _main(args: Namespace) -> None:
     last_workflow_id = 1
     for workflow_type, workflow_config in workflows_configs.items():
         if workflow_type in registered_workflows:
-            workflow_config["resources"]["memory"] = (
-                humanfriendly.parse_size(workflow_config["resources"]["memory"])
-                // 1000000
-            )
+            # Workflows can share one resources table; copy it, so it is converted only once.
+            workflow_config["resources"] = dict(workflow_config["resources"])
+            workflow_config["resources"]["memory"] = parse_memory(workflow_config["resources"]["memory"], workflow_type)
             workflow_config["resources"]["runtime"] = (
                 humanfriendly.parse_timespan(workflow_config["resources"]["runtime"])
                 / 60

@@ -47,7 +47,7 @@ Create a file called ``campaign.toml`` for a single ML mapmaking run:
    [campaign.ml-mapmaking.resources]
    ranks = 1
    threads = 32
-   memory = "80G"     # a size with a unit; a bare number is bytes
+   memory = "80G"     # a size with a unit; a bare number is MB
    runtime = "22h"    # a duration; a bare number is seconds
 
    [campaign.ml-mapmaking.environment]

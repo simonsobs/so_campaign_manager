@@ -27,7 +27,8 @@ Configuration
 **How do I write durations and sizes?**
    ``deadline`` and ``runtime`` take durations such as ``"30m"``, ``"2h"``, ``"3d"`` or
    ``"1w"``; ``memory`` takes sizes such as ``"80G"``. A bare number is seconds for a
-   duration and bytes for a size, so ``memory = "80000"`` is 80 kB.
+   duration and MB for ``memory``, so ``memory = "80000"`` is 80 GB. socm warns about a
+   ``memory`` without a unit.
 
 **Why ``file://`` paths?**
    A ``file://`` value marks a file: socm reads a ``file://`` ``query`` as a list of

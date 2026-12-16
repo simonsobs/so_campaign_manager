@@ -107,7 +107,7 @@ Troubleshooting
    ``runtime``.
 
 **A workflow runs out of memory or time**
-   Increase its ``memory`` or ``runtime``. Remember that a bare number is bytes for
+   Increase its ``memory`` or ``runtime``. Remember that a bare number is MB for
    ``memory`` and seconds for ``runtime``.
 
 **A workflow fails at once**
