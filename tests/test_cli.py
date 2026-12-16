@@ -1,6 +1,24 @@
 """Tests for socm CLI that don't require radical.pilot."""
 
+from unittest.mock import patch
+
 import pytest
+import toml
+import yaml
+
+from socm.__main__ import get_parser
+from socm.execs import SUBCOMMANDS
+
+CAMPAIGN = {"deadline": "2h", "execution_schema": "remote", "requested_resources": 100}
+RESOURCES = {"ranks": 1, "threads": 1, "memory": "1GB", "runtime": "10m"}
+SPECTRA = {
+    "campaign": CAMPAIGN,
+    "stages": {"spectra": {"executable": "python", "script": "run.py", "depends": None, "resources": RESOURCES}},
+}
+LAT_SIMS = {
+    "campaign": CAMPAIGN,
+    "stages": {"prepare": {"type": "shell-script", "script": "run.sh", "resources": RESOURCES}},
+}
 
 
 class TestCLIHelp:
@@ -93,3 +111,26 @@ class TestCLIHelp:
         parser = get_parser()
         assert "lat-mapmaking" in SUBCOMMANDS
         assert parser is not None
+
+
+@pytest.mark.parametrize(
+    ("command", "option", "config", "dump"),
+    [
+        ("lat-mapmaking", "--toml", {"campaign": CAMPAIGN}, toml.dump),
+        ("spectra", "--yaml", SPECTRA, yaml.safe_dump),
+        ("lat-sims", "--yaml", LAT_SIMS, yaml.safe_dump),
+    ],
+)
+@pytest.mark.parametrize(("extra", "expected"), [([], "rp"), (["--enactor", "slurm"], "slurm")])
+def test_enactor_option_reaches_the_bookkeeper(tmp_path, command, option, config, dump, extra, expected):
+    """Every campaign command passes the selected enactor to the bookkeeper."""
+    path = tmp_path / "campaign"
+    with open(path, "w") as f:
+        dump(config, f)
+    args = get_parser().parse_args([command, option, str(path), *extra])
+
+    with patch("socm.bookkeeper.Bookkeeper") as bookkeeper:
+        SUBCOMMANDS[command]._main(args)
+
+    assert bookkeeper.call_args.kwargs["enactor"] == expected
+    bookkeeper.return_value.run.assert_called_once_with()
