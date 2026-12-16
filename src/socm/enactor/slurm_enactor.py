@@ -79,8 +79,10 @@ class SlurmEnactor(Enactor):
     Environment variables
     ---------------------
     SOCM_PILOT_SANDBOX
-        Root directory for pilot sandboxes. Must be on a filesystem shared
-        with the compute nodes. Defaults to ``$PWD/<sid>``.
+        Directory in which the session directory, ``<sid>``, is created. It
+        holds the pilot sandboxes and the sandboxes of workflows without a
+        ``base_path``, so it must be on a filesystem shared with the compute
+        nodes. Defaults to ``$PWD``.
     SOCM_PILOT_PYTHON
         Python interpreter used to run the agent on the compute nodes.
         Defaults to the interpreter running the campaign manager.
@@ -92,7 +94,7 @@ class SlurmEnactor(Enactor):
     sid : str
         Session ID used to namespace logs, sandboxes and job names.
     sandbox_root : str, optional
-        Overrides ``SOCM_PILOT_SANDBOX``.
+        The session directory itself, instead of ``$SOCM_PILOT_SANDBOX/<sid>``.
     poll_interval : float, optional
         Seconds between state polls. Defaults to ``1.0``.
     heartbeat_timeout : float, optional
@@ -118,8 +120,7 @@ class SlurmEnactor(Enactor):
         self._sid = sid
         self._sandbox_root = os.path.abspath(
             sandbox_root
-            or os.environ.get("SOCM_PILOT_SANDBOX")
-            or os.path.join(os.getcwd(), sid)
+            or os.path.join(os.environ.get("SOCM_PILOT_SANDBOX") or os.getcwd(), sid)
         )
         self._python = os.environ.get("SOCM_PILOT_PYTHON", sys.executable)
         self._poll_interval = poll_interval
@@ -425,7 +426,7 @@ class SlurmEnactor(Enactor):
             try:
                 if pilot is None:
                     raise RuntimeError("no active pilot, call setup() first")
-                task = TaskDescription.from_workflow(workflow)
+                task = TaskDescription.from_workflow(workflow, sandbox_root=self._sandbox_root)
                 pilot.launcher.validate(task)
                 pilot.channel.submit(task)
             except Exception:
@@ -523,7 +524,6 @@ class SlurmEnactor(Enactor):
             if state and state.get("state") in FINAL_STATES:
                 results.append((wid, States[state["state"]], state.get("step_id"), state))
             else:
-                self._logger.error("Workflow {} lost: {}", wid, reason)
                 results.append((wid, States.FAILED, None, {"error": reason}))
         return results
 
@@ -543,6 +543,8 @@ class SlurmEnactor(Enactor):
                 self._logger.debug(
                     "Workflow {} is {} (step {}): {}", wid, state.name, step_id, info
                 )
+                if state is States.FAILED:
+                    self._log_failure(wid, info)
                 self._prof.prof(
                     "workflow_success" if state is States.DONE else "workflow_failure",
                     uid=self._uid,
@@ -551,6 +553,14 @@ class SlurmEnactor(Enactor):
         for state, (wids, step_ids) in grouped.items():
             if wids:
                 self._notify(wids, state, step_ids)
+
+    def _log_failure(self, wid: int, info: dict[str, Any]) -> None:
+        """Log why workflow ``wid`` failed and where its stderr is."""
+        reason = info.get("error") or f"exit code {info.get('exit_code')}"
+        stderr_path = self._execution_status[wid]["endpoint"].stderr_path
+        if os.path.exists(stderr_path):  # missing when the task never started
+            reason += f", see {stderr_path}"
+        self._logger.error("Workflow {} failed: {}", wid, reason)
 
     # ------------------------------------------------------------------ #
     # Status / callbacks

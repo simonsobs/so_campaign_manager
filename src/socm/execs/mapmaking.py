@@ -72,10 +72,13 @@ def _main(args: Namespace) -> None:
                 humanfriendly.parse_timespan(workflow_config["resources"]["runtime"])
                 / 60
             )  # in minutes
+            base_path = workflow_config.pop("base-path", None) or config["campaign"].get("base-path")
             workflow_factory = registered_workflows[workflow_type]
             tmp_workflows = workflow_factory.get_workflows(workflow_config)
             for workflow in tmp_workflows:
                 workflow.id = last_workflow_id  # Assign a unique ID to each workflow
+                if base_path:
+                    workflow.base_path = base_path
                 campaign_dag.add_workflow(workflow=workflow)
                 last_workflow_id += 1
                 # workflows.append(workflow)

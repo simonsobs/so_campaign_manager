@@ -8,6 +8,7 @@ from unittest import mock
 from unittest.mock import Mock
 
 import pytest
+from loguru import logger
 
 from socm.core.models import Resource, ResourceSpec, Workflow
 from socm.enactor.slurm_enactor import SlurmEnactor
@@ -139,6 +140,13 @@ def test_submit_parses_job_id(mocked_run, tmp_path):
         enactor._submit("script")
 
 
+def test_sandbox_variable_keeps_sessions_apart(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # the enactor writes its log below the current directory
+    monkeypatch.setenv("SOCM_PILOT_SANDBOX", str(tmp_path))
+    roots = [SlurmEnactor(sid=sid)._sandbox_root for sid in ("one", "two")]
+    assert roots == [str(tmp_path / "one"), str(tmp_path / "two")]
+
+
 def test_enact_without_pilot_fails_workflow(tmp_path):
     enactor, recorder = _enactor(tmp_path)
     enactor.enact([_workflow(1, "true")])
@@ -185,6 +193,44 @@ def test_batch_pilot_end_to_end(fake_slurm, tmp_path, resource):
         assert pilot.channel.read_heartbeat()["state"] == "DONE"
     finally:
         enactor.terminate()
+
+
+def test_every_workflow_has_its_own_directory(fake_slurm, tmp_path, resource):
+    enactor, recorder = _enactor(tmp_path)
+    try:
+        enactor.setup(resource=resource, walltime=10, cores=8)
+        based = _workflow(3, "echo 3 | tee map.txt")
+        based.base_path = str(tmp_path / "base")
+        enactor.enact([_workflow(1, "echo 1 | tee map.txt"), _workflow(2, "echo 2 | tee map.txt"), based])
+        recorder.wait_final([1, 2, 3])
+    finally:
+        enactor.terminate()
+
+    for wid, root in ((1, "sandbox"), (2, "sandbox"), (3, "base")):
+        sandbox = tmp_path / root / f"wf{wid}.{wid}"
+        assert (sandbox / "map.txt").read_text() == f"{wid}\n"
+        assert (sandbox / f"workflow.{wid}.out").read_text() == f"{wid}\n"
+
+
+def test_failure_is_logged_with_the_stderr_path(fake_slurm, tmp_path, resource):
+    enactor, recorder = _enactor(tmp_path)
+    errors = []
+    sink = logger.add(lambda message: errors.append(message.record["message"]), level="ERROR")
+    try:
+        enactor.setup(resource=resource, walltime=10, cores=8)
+        # The second one needs more cores than the pilot has, so it never starts.
+        enactor.enact([_workflow(1, "echo broken >&2; exit 4"), _workflow(2, "true", ranks=9)])
+        recorder.wait_final([1, 2])
+    finally:
+        enactor.terminate()
+        logger.remove(sink)
+
+    stderr = tmp_path / "sandbox" / "wf1.1" / "workflow.1.err"
+    assert stderr.read_text() == "broken\n"
+    assert sorted(errors) == [
+        f"Workflow 1 failed: exit code 4, see {stderr}",
+        "Workflow 2 failed: needs 9 cores, the pilot has 8",
+    ]
 
 
 def test_inherited_allocation_runs_local_agent(fake_slurm, tmp_path, resource, monkeypatch):

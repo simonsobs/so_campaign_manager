@@ -8,6 +8,7 @@ import yaml
 
 from socm.__main__ import get_parser
 from socm.execs import SUBCOMMANDS
+from socm.workflows.ml_null_tests.base import NullTestWorkflow
 
 CAMPAIGN = {"deadline": "2h", "execution_schema": "remote", "requested_resources": 100}
 RESOURCES = {"ranks": 1, "threads": 1, "memory": "1GB", "runtime": "10m"}
@@ -136,14 +137,17 @@ def test_enactor_option_reaches_the_bookkeeper(tmp_path, command, option, config
     bookkeeper.return_value.run.assert_called_once_with()
 
 
-def _campaign_resources(path, command, option, config, dump):
-    """Run ``command`` on ``config`` and return the resources of the workflows it creates."""
+ML_MAPMAKING = {"context": "ctx", "area": "area", "output_dir": "out", "preprocess_config": "pre"}
+
+
+def _campaign_workflows(path, command, option, config, dump):
+    """Run ``command`` on ``config`` and return the workflows it creates."""
     with open(path, "w") as f:
         dump(config, f)
     args = get_parser().parse_args([command, option, str(path)])
     with patch("socm.bookkeeper.Bookkeeper") as bookkeeper, patch("socm.workflows.ml_mapmaking._load_context"):
         SUBCOMMANDS[command]._main(args)
-    return [workflow.resources for workflow in bookkeeper.call_args.kwargs["campaign"].workflows]
+    return list(bookkeeper.call_args.kwargs["campaign"].workflows)
 
 
 @pytest.mark.parametrize(
@@ -153,7 +157,7 @@ def _campaign_resources(path, command, option, config, dump):
             "lat-mapmaking",
             "--toml",
             "campaign",
-            {"ml-mapmaking": {"context": "ctx", "area": "area", "output_dir": "out", "preprocess_config": "pre"}},
+            {"ml-mapmaking": ML_MAPMAKING},
             toml.dump,
         ),
         ("spectra", "--yaml", "stages", {"s1": {"executable": "x", "script": "x", "depends": None}}, yaml.safe_dump),
@@ -166,9 +170,9 @@ def test_memory_without_a_unit_is_mb(tmp_path, command, option, section, stage, 
     config = {"campaign": dict(CAMPAIGN)}
     config.setdefault(section, {}).update(stage)
 
-    (resources,) = _campaign_resources(tmp_path / "campaign", command, option, config, dump)
+    (workflow,) = _campaign_workflows(tmp_path / "campaign", command, option, config, dump)
 
-    assert resources.memory == 80000
+    assert workflow.resources.memory == 80000
 
 
 def test_spectra_stages_can_share_resources(tmp_path):
@@ -176,9 +180,9 @@ def test_spectra_stages_can_share_resources(tmp_path):
     stage = {"executable": "x", "script": "x", "depends": None, "resources": RESOURCES}
     config = {"campaign": CAMPAIGN, "stages": {"s1": stage, "s2": dict(stage)}}  # dumped with an anchor
 
-    resources = _campaign_resources(tmp_path / "campaign", "spectra", "--yaml", config, yaml.safe_dump)
+    workflows = _campaign_workflows(tmp_path / "campaign", "spectra", "--yaml", config, yaml.safe_dump)
 
-    assert [(r.memory, r.runtime) for r in resources] == [(1000, 10), (1000, 10)]
+    assert [(w.resources.memory, w.resources.runtime) for w in workflows] == [(1000, 10), (1000, 10)]
 
 
 def test_null_tests_can_share_resources(tmp_path):
@@ -188,8 +192,40 @@ def test_null_tests_can_share_resources(tmp_path):
     factories = {f"ml-null-tests.{name}": Mock(**{"get_workflows.return_value": []}) for name in names}
 
     with patch.dict("socm.execs.mapmaking.registered_workflows", factories):
-        _campaign_resources(tmp_path / "campaign", "lat-mapmaking", "--toml", config, toml.dump)
+        _campaign_workflows(tmp_path / "campaign", "lat-mapmaking", "--toml", config, toml.dump)
 
     for factory in factories.values():
         resources = factory.get_workflows.call_args.args[0]["resources"]
         assert (resources["memory"], resources["runtime"]) == (1000, 10)
+
+
+@pytest.mark.parametrize(
+    ("campaign", "table", "expected"),
+    [
+        ({"base-path": "/campaign"}, {}, "/campaign"),
+        ({"base-path": "/campaign"}, {"base-path": "/table"}, "/table"),
+        ({}, {}, None),
+    ],
+)
+def test_mapmaking_workflows_use_the_base_path(tmp_path, campaign, table, expected):
+    """Mapmaking workflows and null tests run under ``base-path``, which is not a make-ml-map option."""
+    with patch("socm.workflows.ml_null_tests.base.Context"):
+        null_test = NullTestWorkflow(**ML_MAPMAKING, name="split")
+    factory = Mock(**{"get_workflows.return_value": [null_test]})
+    config = {
+        "campaign": {
+            **CAMPAIGN,
+            **campaign,
+            "ml-mapmaking": {**ML_MAPMAKING, **table, "resources": dict(RESOURCES)},
+            "ml-null-tests": {"mission-tests": {**table, "resources": dict(RESOURCES)}},
+        }
+    }
+
+    with patch.dict("socm.execs.mapmaking.registered_workflows", {"ml-null-tests.mission-tests": factory}):
+        workflows = _campaign_workflows(tmp_path / "campaign", "lat-mapmaking", "--toml", config, toml.dump)
+
+    assert len(workflows) == 2
+    for workflow in workflows:
+        assert getattr(workflow, "base_path", None) == expected
+        assert not [arg for arg in workflow.get_arguments() if "base" in arg]
+    assert "base-path" not in factory.get_workflows.call_args.args[0]

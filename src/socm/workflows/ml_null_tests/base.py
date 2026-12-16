@@ -198,7 +198,8 @@ class NullTestWorkflow(MLMapmakingWorkflow):
         for every set field not in the exclusion list (``area``,
         ``output_dir``, ``executable``, ``query``, ``id``, ``environment``,
         ``resources``, ``datasize``, ``chunk_nobs``, ``nsplits``, ``wafers``,
-        ``subcommand``, ``name``, ``chunk_duration``, ``preprocess_config``).
+        ``subcommand``, ``name``, ``chunk_duration``, ``preprocess_config``,
+        ``base_path``).
 
         ``file://`` URIs are resolved to absolute paths. List values are joined
         with commas.
@@ -235,7 +236,8 @@ class NullTestWorkflow(MLMapmakingWorkflow):
                 "subcommand",
                 "name",
                 "chunk_duration",
-                "preprocess_config"
+                "preprocess_config",
+                "base_path",
             ]:
                 arguments.append(f"--{k}={v}")
         return arguments

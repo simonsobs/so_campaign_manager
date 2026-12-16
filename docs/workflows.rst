@@ -163,7 +163,8 @@ run whose noise matrices it loads.
 * ``param-file``: an argparse ``@file``, one argument per line. Relative paths are
   resolved against the YAML file's directory.
 * ``base-path``: the directory the task sandboxes are created in; defaults to the
-  campaign's ``base-path``, otherwise RADICAL-Pilot's own sandbox.
+  campaign's ``base-path``, otherwise RADICAL-Pilot's own sandbox or, with
+  ``--enactor slurm``, the session directory.
 * ``depends``: names of the stages this stage waits for.
 * ``resources``: ``memory``, ``ranks``, ``threads`` and ``runtime``. ``ranks`` is the
   total number of MPI ranks, e.g. 272 for 17 nodes with 16 ranks of 7 threads each.

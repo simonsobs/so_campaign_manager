@@ -81,7 +81,9 @@ Running
 **Where is a workflow's output?**
    In its ``output_dir``, if it has one. Its ``stdout`` and ``stderr`` are
    ``workflow.<id>.out`` and ``.err`` in its sandbox, which is
-   ``<base-path>/<workflow name>.<id>`` in YAML campaigns with a ``base-path``.
+   ``<base-path>/<workflow name>.<id>`` in campaigns with a ``base-path``. Without one,
+   it is in RADICAL-Pilot's session sandbox or, with ``--enactor slurm``,
+   ``<session directory>/<workflow name>.<id>``.
 
 **How do I stop a campaign?**
    Press Ctrl+C. socm shuts down its pilot jobs on the way out; check ``squeue`` and

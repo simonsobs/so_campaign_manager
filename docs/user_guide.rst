@@ -58,10 +58,11 @@ more:
 
    SOCM_LOG_LEVEL=INFO socm lat-sims -y campaign.yml
 
-Each task writes ``workflow.<id>.out`` and ``workflow.<id>.err`` in its sandbox. In
-power spectra and LAT simulations campaigns with a ``base-path``, the sandbox is
-``<base-path>/<workflow name>.<id>``; otherwise it is in RADICAL-Pilot's session
-sandbox. All tasks of a campaign run inside its pilot jobs, so ``squeue`` shows the
+Each task runs in its own sandbox and writes ``workflow.<id>.out`` and
+``workflow.<id>.err`` there. With a ``base-path``, the sandbox is
+``<base-path>/<workflow name>.<id>``. Without one, it is in RADICAL-Pilot's session
+sandbox or, with ``--enactor slurm``, ``<session directory>/<workflow name>.<id>``. With
+``--enactor slurm``, the error shown for a failed workflow names its ``.err`` file. All tasks of a campaign run inside its pilot jobs, so ``squeue`` shows the
 pilot jobs, not the individual workflows.
 
 Resource Predictions

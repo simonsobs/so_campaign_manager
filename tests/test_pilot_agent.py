@@ -176,6 +176,16 @@ def test_failed_exit_code_and_launch_environment(no_slurm_env, fake_popen, tmp_p
     assert agent._free_cores == 8
 
 
+def test_task_without_a_sandbox_gets_its_own_directory(no_slurm_env, fake_popen, tmp_path):
+    agent, channel = _agent(tmp_path, cores=8)
+    channel.submit(_task("a"))
+    channel.submit(_task("b"))
+    _step(agent)
+
+    chdirs = {arg for proc in fake_popen.instances for arg in proc.cmd if arg.startswith("--chdir=")}
+    assert chdirs == {f"--chdir={channel.output_dir(uid)}" for uid in ("a", "b")}
+
+
 def test_launch_error_fails_task(no_slurm_env, tmp_path):
     agent, channel = _agent(tmp_path, cores=8)
     channel.submit(_task("t"))
@@ -236,7 +246,7 @@ def test_agent_process_end_to_end(fake_slurm, tmp_path):
         ok = channel.read_state("ok")
         assert ok["state"] == DONE
         assert ok["step_id"].startswith("77.")
-        with open(os.path.join(channel.output_dir("ok"), "stdout")) as fh:
+        with open(os.path.join(channel.output_dir("ok"), "ok.out")) as fh:
             assert fh.read() == "2\n"
         bad = channel.read_state("bad")
         assert (bad["state"], bad["exit_code"]) == (FAILED, 5)

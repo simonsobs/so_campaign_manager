@@ -197,10 +197,11 @@ def test_record_list_categorical_field(mocked_logger, mocked_init, mock_slurmise
 
 @mock.patch.object(Bookkeeper, "__init__", return_value=None)
 @mock.patch("radical.utils.Logger")
-def test_record_excludes_depends_from_categorical(mocked_logger, mocked_init, mock_slurmise, mock_parse_slurm_job_metadata, mock_filemd5):
+def test_record_excludes_depends_and_base_path_from_categorical(mocked_logger, mocked_init, mock_slurmise, mock_parse_slurm_job_metadata, mock_filemd5):
     """
-    Test that 'depends' is included in avoid_attributes so workflow dependencies
-    never appear in the categorical fields passed to Slurmise.
+    Test that 'depends' and 'base_path' are included in avoid_attributes so
+    workflow dependencies and the task's location never appear in the
+    categorical fields passed to Slurmise.
     """
     workflow = mock.MagicMock(spec=MLMapmakingWorkflow)
     workflow.id = 1
@@ -220,7 +221,7 @@ def test_record_excludes_depends_from_categorical(mocked_logger, mocked_init, mo
     bookkeeper._record(workflow)
 
     workflow.get_categorical_fields.assert_called_once_with(
-        avoid_attributes=["executable", "name", "context", "output_dir", "query", "depends"]
+        avoid_attributes=["executable", "name", "context", "output_dir", "query", "depends", "base_path"]
     )
 
 

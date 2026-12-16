@@ -54,6 +54,26 @@ def test_from_workflow_without_memory_or_sandbox():
     assert task.environment == {}
 
 
+def test_sandbox_root_is_the_default_for_base_path():
+    workflow = _workflow()
+    assert TaskDescription.from_workflow(workflow, sandbox_root="/session").sandbox == "/scratch/run/ml-mapmaking.7"
+    workflow.base_path = None
+    assert TaskDescription.from_workflow(workflow, sandbox_root="/session").sandbox == "/session/ml-mapmaking.7"
+
+
+def test_relative_base_path_starts_where_socm_was_started(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    workflow = _workflow()
+    workflow.base_path = "runs"
+    assert TaskDescription.from_workflow(workflow).sandbox == str(tmp_path / "runs" / "ml-mapmaking.7")
+
+
+def test_output_files_are_in_the_sandbox():
+    task = TaskDescription.from_workflow(_workflow())
+    assert task.stdout_path == "/scratch/run/ml-mapmaking.7/workflow.7.out"
+    assert task.stderr_path == "/scratch/run/ml-mapmaking.7/workflow.7.err"
+
+
 def test_from_workflow_reads_gpus_from_extra_resources():
     task = TaskDescription.from_workflow(_workflow(ranks=2, threads=4, gpus=1))
     assert task.gpus_per_rank == 1
