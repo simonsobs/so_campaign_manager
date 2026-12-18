@@ -100,8 +100,6 @@ ignore_missing_imports = true
 [dependency-groups]
 dev = [
     "ruff",
-    "darker",
-    "flake8",
     "isort",
     "coverage",
     "pytest-cov>=2.6",

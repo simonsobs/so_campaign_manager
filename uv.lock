@@ -465,32 +465,6 @@ wheels = [
 ]
 
 [[package]]
-name = "darker"
-version = "3.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "darkgraylib" },
-    { name = "toml" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/df/78/ad6af1661c2eca0ec69b7ff7c99d95dcae29c5e0071c7ebc98e6670f4663/darker-3.0.0.tar.gz", hash = "sha256:eb53776f037fcf42b1f5a56f62fb841cd871d95a78a388536dc91dc4355ce8bb", size = 116647, upload-time = "2025-09-01T19:45:15.162Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/5d/2542b16506e439ff2958768ef48de5563fd82fb908236821e06ab24dc50a/darker-3.0.0-py3-none-any.whl", hash = "sha256:cf6f322a33596ce699738fcd68ef8e1e077f4e14cb4df7f764a8aabc20066d30", size = 110770, upload-time = "2025-09-01T19:45:13.222Z" },
-]
-
-[[package]]
-name = "darkgraylib"
-version = "2.4.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "toml" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/33/3f/e07f4a048a3d73b97311274c307d13d26a59c0c5cb6ac3388e343a03543c/darkgraylib-2.4.1.tar.gz", hash = "sha256:032df9cf2a545573f4492a9c03cd70ea6264ebddaabf973ea02a02fdb6aed6f8", size = 54843, upload-time = "2025-11-02T19:56:13.951Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d4/b1/3d28db4ad223f87959e2c58cac42859d1e739a4f9eb263f3414bb367a51c/darkgraylib-2.4.1-py3-none-any.whl", hash = "sha256:dae2a5bd7847bdc40ddc9e89c8ba8d9b1ce545a86fb80b9ff23e58bf035215f0", size = 57833, upload-time = "2025-11-02T19:56:12.461Z" },
-]
-
-[[package]]
 name = "dill"
 version = "0.4.1"
 source = { registry = "https://pypi.org/simple" }
@@ -619,20 +593,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/65/d0/63f8c5d9b25e165b82989f4bc6d52ab1a0e6904e2c191f380f7d64af89d6/flacarray-0.3.4-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:fa23b6d404843a62344aef630ddd8c8bf5cdf642ef9cafa011124df0dc398ea4", size = 331464, upload-time = "2025-08-12T21:00:29.814Z" },
     { url = "https://files.pythonhosted.org/packages/c3/22/d345c1b2facac469e208aa818311e1c43f0df31d16700b7fd95b960ad941/flacarray-0.3.4-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:e52ac35b4b0c0810c88717b0aa124dc43c5eb636d3314dbad1cb23ef5727c386", size = 282938, upload-time = "2025-08-12T21:00:30.98Z" },
     { url = "https://files.pythonhosted.org/packages/35/b1/0a4c60b09cfde3196fe8ed0502e1704727f7d9acb1124fc09dcdbee848dd/flacarray-0.3.4-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:fcc2c27074372ed8f8daed2c5b725584959b0effc3677e0ed56e66e8654073b2", size = 449093, upload-time = "2025-08-12T21:00:32.297Z" },
-]
-
-[[package]]
-name = "flake8"
-version = "7.5.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "mccabe" },
-    { name = "pycodestyle" },
-    { name = "pyflakes" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9a/da/b0d00f8c4c676212284edd3cc3d371588ce0e36a349373c3a01e188b5639/flake8-7.5.0.tar.gz", hash = "sha256:0dab7566341aca0d80aa29b5812bdadf256caa6a63e6068e49ac2649918236a4", size = 47811, upload-time = "2026-10-28T20:17:22.128Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/57/a3adc5f380f50ef3d01014cb9d3b8c17b25de9b89def20d559def4fc3c4e/flake8-7.5.0-py2.py3-none-any.whl", hash = "sha256:637ea1a443a78ed6ee461725cdf71ca93bc5cde0abf25436dbebdc3880b4e078", size = 57487, upload-time = "2026-10-28T20:17:21.061Z" },
 ]
 
 [[package]]
@@ -1354,15 +1314,6 @@ wheels = [
 ]
 
 [[package]]
-name = "mccabe"
-version = "0.7.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e7/ff/0ffefdcac38932a54d2b5eed4e0ba8a408f215002cd178ad1df0f2806ff8/mccabe-0.7.0.tar.gz", hash = "sha256:348e0240c33b60bbdf4e523192ef919f28cb2c3d7d5c7794f74009290f236325", size = 9658, upload-time = "2022-01-24T01:14:51.113Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/27/1a/1f68f9ba0c207934b35b86a8ca3aad8395a3d6dd7921c0686e23853ff5a9/mccabe-0.7.0-py2.py3-none-any.whl", hash = "sha256:6c2d30ab6be0e4a46919781807b4f0d834ebdd6c6e3dca0bda5a15f863427b6e", size = 7350, upload-time = "2022-01-24T01:14:49.62Z" },
-]
-
-[[package]]
 name = "mdit-py-plugins"
 version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1928,15 +1879,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pycodestyle"
-version = "2.15.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/86/df/178e41c9ed0ff33c23b3f3757e4e658c889f9abc5ad76ece6cd607b12e9c/pycodestyle-2.15.0.tar.gz", hash = "sha256:318f5db083869b4c4dad922d0b11124fb27ab181b6730b93371da671e31bd50e", size = 39765, upload-time = "2026-09-22T22:15:34.926Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/56/e2/480bcdb153feecde4d736b18c908c7eee4846f11d7547d2e0c71499af630/pycodestyle-2.15.0-py2.py3-none-any.whl", hash = "sha256:12fd2f73c7b8ee8845a0431111df8faf4c1a07d6e64e2ee7f0c74014dab14181", size = 31583, upload-time = "2026-09-22T22:15:34.007Z" },
-]
-
-[[package]]
 name = "pycparser"
 version = "3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2097,15 +2039,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/88/45/a34cd015d16002e748de0e218d24ecc2f30eb9ad073f1c7941a51a796a2e/pyfftw-0.15.1-pp311-pypy311_pp73-macosx_13_0_x86_64.whl", hash = "sha256:41a25b721e79378a3ea29d21d2e6cf25e43c1f44bc0bbf554beccdcdb2b8064e", size = 3278795, upload-time = "2025-10-22T19:58:52.212Z" },
     { url = "https://files.pythonhosted.org/packages/15/27/0e6195c9c5eeef73a7499772621057aff5ffd04ebb52a71d49cc049a3dad/pyfftw-0.15.1-pp311-pypy311_pp73-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:5e957f5caa7ccc032d17831ce336cb61b93f516ed7da25ea6c9e1086ed2e323f", size = 2570541, upload-time = "2025-10-22T19:58:53.357Z" },
     { url = "https://files.pythonhosted.org/packages/2e/a9/f1d00acce882645198576a94c4b7fff5465f0bb6c4b7bb1005314527c2d0/pyfftw-0.15.1-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:763cd58e858133493db371ed3a63e9e41463cd40965e2375a079947c2d96805f", size = 2625398, upload-time = "2025-10-22T19:58:54.893Z" },
-]
-
-[[package]]
-name = "pyflakes"
-version = "4.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/9b/43/f4566b992ab97abd18426aeba516a83c7a833230614a2c3f4d3e9d8ff0f0/pyflakes-4.1.0.tar.gz", hash = "sha256:592beb57058eb82eb190fb7514f2081c555c51000b029ff71286a681e6cf2f83", size = 67243, upload-time = "2026-10-28T20:10:02.469Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fd/52/98c9a0e4718abe887121279457bc7140115df22d714b7183880eb61e359f/pyflakes-4.1.0-py2.py3-none-any.whl", hash = "sha256:b2e05e6bac8e49b67be2a6ffa63422c60f7193fc72e8180255907b41ec997dc1", size = 66258, upload-time = "2026-10-28T20:10:01.109Z" },
 ]
 
 [[package]]
@@ -2787,8 +2720,6 @@ mapmaking = [
 dev = [
     { name = "coverage" },
     { name = "coveralls" },
-    { name = "darker" },
-    { name = "flake8" },
     { name = "hypothesis" },
     { name = "ipython" },
     { name = "isort" },
@@ -2835,8 +2766,6 @@ provides-extras = ["mapmaking"]
 dev = [
     { name = "coverage" },
     { name = "coveralls", specifier = ">=1.5" },
-    { name = "darker" },
-    { name = "flake8" },
     { name = "hypothesis" },
     { name = "ipython" },
     { name = "isort" },
