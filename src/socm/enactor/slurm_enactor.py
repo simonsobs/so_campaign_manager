@@ -76,6 +76,11 @@ class SlurmEnactor(Enactor):
     that allocation instead of submitting a new job, and the allocation is
     never cancelled.
 
+    Before the agent starts, the pilot loads the profile's ``modules``, runs
+    its ``pre_exec`` lines and checks that the chosen Python can import
+    ``socm.pilot.agent``. Any failure stops the pilot and is written to
+    ``pilot.out`` in the pilot sandbox.
+
     Environment variables
     ---------------------
     SOCM_PILOT_SANDBOX
@@ -84,7 +89,8 @@ class SlurmEnactor(Enactor):
         ``base_path``, so it must be on a filesystem shared with the compute
         nodes. Defaults to ``$PWD``.
     SOCM_PILOT_PYTHON
-        Python interpreter used to run the agent on the compute nodes.
+        Python interpreter used to run the agent on the compute nodes when
+        the launch profile has no ``modules`` or they provide no ``python3``.
         Defaults to the interpreter running the campaign manager.
     SOCM_SLURM_ACCOUNT, SOCM_SLURM_PARTITION, SOCM_SLURM_QOS
         Override the resource's :class:`~socm.pilot.launch.LaunchProfile`.
@@ -205,7 +211,7 @@ class SlurmEnactor(Enactor):
 
             if inherited:
                 job_id = os.environ["SLURM_JOB_ID"]
-                proc = self._start_local_agent(channel)
+                proc = self._start_local_agent(channel, profile)
                 pilot = _Pilot(
                     channel, SrunLauncher(profile), job_id, owns_job=False, proc=proc
                 )
@@ -239,13 +245,87 @@ class SlurmEnactor(Enactor):
         }
         return profile.model_copy(update={k: v for k, v in overrides.items() if v})
 
-    def _agent_command(self, channel: FileChannel) -> list[str]:
-        return [self._python, "-m", "socm.pilot.agent", channel.root]
+    def _agent_script_lines(
+        self, channel: FileChannel, profile: LaunchProfile
+    ) -> list[str]:
+        """
+        Return the shell lines that prepare the environment and start the agent.
 
-    def _start_local_agent(self, channel: FileChannel) -> subprocess.Popen:
+        The same lines are used for a submitted job and inside an existing
+        allocation. They load ``profile.modules`` in order, run
+        ``profile.pre_exec``, choose the agent's Python, check that it can
+        import the agent and replace the shell with the agent. Any failure
+        prints a ``socm pilot:`` message to stderr and exits before the
+        agent starts. Nothing is purged from the environment.
+
+        The agent's Python is ``python3`` from ``PATH`` after the modules are
+        loaded, if the profile has modules, and otherwise (or if there is no
+        ``python3``) ``$SOCM_PILOT_PYTHON`` or the campaign manager's own
+        interpreter.
+
+        Each ``pre_exec`` entry must be a complete command; it stops the
+        pilot if its final exit status is non-zero.
+
+        Parameters
+        ----------
+        channel : FileChannel
+            The pilot's channel; its root is passed to the agent.
+        profile : LaunchProfile
+            Provides ``modules`` and ``pre_exec``.
+
+        Returns
+        -------
+        list of str
+            The script lines, without a shebang.
+        """
+        lines = ['socm_fail() { echo "socm pilot: $*" >&2; exit 1; }']
+        if profile.modules:
+            lines.append(
+                "command -v module > /dev/null"
+                " || socm_fail \"the 'module' command is not available\""
+            )
+        for name in profile.modules:
+            message = shlex.quote(f"module load {name} failed")
+            lines += [
+                "{",
+                f"module load {shlex.quote(name)}",
+                f"}} || socm_fail {message}",
+            ]
+        for entry in profile.pre_exec:
+            # The braces make the entry's final exit status decide failure.
+            message = shlex.quote(f"pre_exec line failed: {entry}")
+            lines += ["{", entry, f"}} || socm_fail {message}"]
+
+        fallback = shlex.quote(self._python)
+        if profile.modules:
+            lines.append(f"python=$(command -v python3) || python={fallback}")
+        else:
+            lines.append(f"python={fallback}")
+        lines.append(
+            "\"$python\" -c 'import socm.pilot.agent' || socm_fail "
+            '"$python cannot import socm.pilot.agent; install socm in that environment"'
+        )
+        lines.append(f'exec "$python" -m socm.pilot.agent {shlex.quote(channel.root)}')
+        return lines
+
+    def _start_local_agent(
+        self, channel: FileChannel, profile: LaunchProfile
+    ) -> subprocess.Popen:
+        """
+        Start the agent inside the current allocation.
+
+        The start-up lines are written to ``pilot.sh`` in the pilot sandbox
+        and run with ``bash``; output goes to ``pilot.out``. The script ends
+        with ``exec``, so once started the returned process is the agent
+        itself.
+        """
+        script = os.path.join(channel.root, "pilot.sh")
+        lines = ["#!/bin/bash", *self._agent_script_lines(channel, profile)]
+        with open(script, "w") as fh:
+            fh.write("\n".join(lines) + "\n")
         with open(os.path.join(channel.root, "pilot.out"), "w") as out:
             return subprocess.Popen(
-                self._agent_command(channel), stdout=out, stderr=subprocess.STDOUT
+                ["bash", script], stdout=out, stderr=subprocess.STDOUT
             )
 
     def _write_batch_script(
@@ -274,8 +354,7 @@ class SlurmEnactor(Enactor):
 
         lines = ["#!/bin/bash"]
         lines += [f"#SBATCH {directive}" for directive in directives]
-        lines += profile.pre_exec
-        lines.append("exec " + shlex.join(self._agent_command(channel)))
+        lines += self._agent_script_lines(channel, profile)
 
         path = os.path.join(channel.root, "pilot.sbatch")
         with open(path, "w") as fh:
@@ -337,7 +416,8 @@ class SlurmEnactor(Enactor):
                 return
             if not self._pilot_alive(pilot, waiting=True):
                 raise RuntimeError(
-                    f"Pilot {pilot.job_id} failed to start: {pilot.dead_reason}"
+                    f"Pilot {pilot.job_id} failed to start: {pilot.dead_reason}; "
+                    f"see {pilot.channel.root}/pilot.out"
                 )
             self._terminate_monitor.wait(self._poll_interval)
         raise RuntimeError("Enactor terminated while waiting for the pilot")

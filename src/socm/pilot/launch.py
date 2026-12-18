@@ -36,9 +36,17 @@ class LaunchProfile(BaseModel):
         Passed to ``sbatch`` when set.
     sbatch_args : list of str
         Extra ``sbatch`` arguments for the pilot job.
+    modules : list of str
+        Environment modules loaded, in order, with ``module load`` before
+        ``pre_exec`` and before the agent starts. Nothing is purged: the
+        modules are added to the campaign manager's environment. When set,
+        the agent runs with the ``python3`` these modules provide.
     pre_exec : list of str
-        Shell lines run in the pilot job before the agent starts, e.g.
-        ``module load`` or activating a virtual environment.
+        Shell lines run in the pilot job after ``modules`` are loaded and
+        before the agent starts, e.g. activating a virtual environment. Each
+        entry must be a complete command; an ``if`` or a loop split across
+        several entries is not supported. An entry whose final exit status
+        is non-zero stops the pilot.
     """
 
     handlers: list[str] = Field(default_factory=lambda: ["cpu", "memory"])
@@ -51,6 +59,7 @@ class LaunchProfile(BaseModel):
     qos: str | None = None
     constraint: str | None = None
     sbatch_args: list[str] = Field(default_factory=lambda: ["--exclusive"])
+    modules: list[str] = Field(default_factory=list)
     pre_exec: list[str] = Field(default_factory=list)
 
 
