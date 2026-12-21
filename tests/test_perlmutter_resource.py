@@ -36,6 +36,9 @@ def test_perlmutter_resource_init():
     assert isinstance(resource._existing_jobs, dict)
     assert len(resource._existing_jobs) == 0
 
+    assert resource.launch.request_qos is True
+    assert resource.launch.qos == "regular"
+
 
 def test_perlmutter_resource_custom_values():
     """Test PerlmutterResource with custom values overriding defaults."""

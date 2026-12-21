@@ -41,9 +41,10 @@ class PerlmutterResource(Resource):
     memory_per_node: int = 1000000  # in MB
     default_qos: str = "regular"
     # CPU nodes by default; GPU tasks need ``constraint="gpu"``. The account is
-    # user specific and comes from ``SOCM_SLURM_ACCOUNT``.
+    # user specific and comes from ``SOCM_SLURM_ACCOUNT``. The pilot requests the
+    # planned QoS, or ``regular`` when the plan has none.
     launch: LaunchProfile = LaunchProfile(
-        handlers=["cpu", "memory", "gpu"], constraint="cpu", qos="regular"
+        handlers=["cpu", "memory", "gpu"], constraint="cpu", qos="regular", request_qos=True
     )
 
     def __init__(self, **data):

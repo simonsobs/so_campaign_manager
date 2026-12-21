@@ -57,7 +57,14 @@ class Enactor:
         self._logger = get_logger(self._uid, path)
         self._prof = ru.Profiler(name=name, path=path)
 
-    def setup(self, resource: Resource, walltime: int, cores: int, execution_schema: str | None = None) -> None:
+    def setup(
+        self,
+        resource: Resource,
+        walltime: int,
+        cores: int,
+        execution_schema: str | None = None,
+        qos: str | None = None,
+    ) -> None:
         """
         Set up the enactor with resource configuration for workflow execution.
 
@@ -75,6 +82,9 @@ class Enactor:
         execution_schema : str or None, optional
             Access schema (e.g. ``"batch"`` or ``"local"``). Interpretation is
             back-end specific.
+        qos : str or None, optional
+            Name of the QoS chosen by the planner, or ``None`` when the plan
+            has none. Whether it is requested is back-end specific.
 
         Raises
         ------
