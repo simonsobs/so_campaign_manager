@@ -129,35 +129,6 @@ def test_profile_environment_overrides(tmp_path, monkeypatch):
     assert TigerResource().launch.account == "simonsobs"
 
 
-@pytest.mark.parametrize(
-    ("env", "request_qos", "planned", "fallback", "expected"),
-    [
-        ("override", True, "planned", "fallback", "override"),
-        ("override", False, None, None, "override"),
-        (None, True, "planned", "fallback", "planned"),
-        (None, True, None, "fallback", "fallback"),
-        (None, True, None, None, None),
-        (None, False, "planned", "fallback", "fallback"),
-        (None, False, "planned", None, None),
-        ("", True, "planned", "fallback", "planned"),
-        ("", False, "planned", "fallback", "fallback"),
-    ],
-)
-def test_profile_qos_precedence(
-    tmp_path, resource, monkeypatch, env, request_qos, planned, fallback, expected
-):
-    if env is None:
-        monkeypatch.delenv("SOCM_SLURM_QOS", raising=False)
-    else:
-        monkeypatch.setenv("SOCM_SLURM_QOS", env)
-    enactor, _ = _enactor(tmp_path)
-    resource = _with_profile(resource, request_qos=request_qos, qos=fallback)
-
-    assert enactor._profile(resource, planned).qos == expected
-    # The resource's own profile is untouched.
-    assert resource.launch.qos == fallback
-
-
 @mock.patch("socm.enactor.slurm_enactor.subprocess.run")
 def test_submit_parses_job_id(mocked_run, tmp_path):
     enactor, _ = _enactor(tmp_path)
@@ -227,18 +198,6 @@ def test_batch_pilot_end_to_end(fake_slurm, tmp_path, resource):
         assert pilot.channel.read_heartbeat()["state"] == "DONE"
     finally:
         enactor.terminate()
-
-
-def test_setup_requests_planned_qos(fake_slurm, tmp_path, resource):
-    enactor, _ = _enactor(tmp_path)
-    try:
-        enactor.setup(
-            resource=_with_profile(resource, request_qos=True), walltime=10, cores=8, qos="vshort"
-        )
-    finally:
-        enactor.terminate()
-
-    assert "#SBATCH --qos=vshort\n" in (fake_slurm / "last.sbatch").read_text()
 
 
 def test_every_workflow_has_its_own_directory(fake_slurm, tmp_path, resource):

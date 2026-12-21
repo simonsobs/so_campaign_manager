@@ -6,7 +6,7 @@ import networkx as nx
 import pytest
 
 from socm.bookkeeper import Bookkeeper
-from socm.core.models import Batch, PlanEntry, PlanResult, QosPolicy, ResourceSpec
+from socm.core.models import Batch, PlanEntry, PlanResult, ResourceSpec
 from socm.utils.states import States
 from socm.workflows import MLMapmakingWorkflow, SpectraWorkflow
 
@@ -330,36 +330,6 @@ def test_work_multi_batch_setup_and_teardown_per_batch(mock_sleep):
     assert bk._enactor.setup.call_count == 2
     assert bk._enactor.teardown.call_count == 2
     assert bk._planning_done.is_set()
-
-
-@patch("socm.bookkeeper.bookkeeper.sleep")
-def test_work_passes_planned_qos_to_setup(mock_sleep):
-    wf1, wf2 = _wf(1), _wf(2)
-    full_plan = [_entry(wf1, 0, 30), _entry(wf2, 30, 60)]
-    bk = _make_bk([_batch(full_plan, [1]), _batch(full_plan, [2])], objective=100.0)
-    bk._plan_result = bk._plan_result._replace(qos=QosPolicy(name="vshort", max_walltime=300))
-
-    def mock_enact(workflows):
-        bk.state_update_cb(workflow_ids=[w.id for w in workflows], new_state=States.DONE)
-    bk._enactor.enact.side_effect = mock_enact
-
-    bk.work()
-
-    assert [call.kwargs["qos"] for call in bk._enactor.setup.call_args_list] == ["vshort", "vshort"]
-
-
-@patch("socm.bookkeeper.bookkeeper.sleep")
-def test_work_without_planned_qos_passes_none(mock_sleep):
-    bk = _make_bk([_batch([_entry(_wf(1), 0, 50)], [1])], objective=100.0)
-
-    def mock_enact(workflows):
-        bk.state_update_cb(workflow_ids=[w.id for w in workflows], new_state=States.DONE)
-    bk._enactor.enact.side_effect = mock_enact
-
-    bk.work()
-
-    bk._enactor.setup.assert_called_once()
-    assert bk._enactor.setup.call_args.kwargs["qos"] is None
 
 
 @patch("socm.bookkeeper.bookkeeper.sleep")

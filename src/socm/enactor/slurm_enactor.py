@@ -94,8 +94,6 @@ class SlurmEnactor(Enactor):
         Defaults to the interpreter running the campaign manager.
     SOCM_SLURM_ACCOUNT, SOCM_SLURM_PARTITION, SOCM_SLURM_QOS
         Override the resource's :class:`~socm.pilot.launch.LaunchProfile`.
-        ``SOCM_SLURM_QOS`` also overrides the planned QoS. Empty values are
-        ignored.
 
     Parameters
     ----------
@@ -164,7 +162,6 @@ class SlurmEnactor(Enactor):
         walltime: int,
         cores: int,
         execution_schema: str | None = None,
-        qos: str | None = None,
     ) -> None:
         """
         Start a pilot sized for the current batch and wait until it runs.
@@ -181,9 +178,6 @@ class SlurmEnactor(Enactor):
         execution_schema : str or None, optional
             Accepted for interface compatibility. A job is submitted unless
             the process already runs inside an allocation.
-        qos : str or None, optional
-            Name of the planned QoS. Requested only if the resource's launch
-            profile has ``request_qos`` on.
 
         Raises
         ------
@@ -198,7 +192,7 @@ class SlurmEnactor(Enactor):
             self._resource = resource
             self._pilot_count += 1
             nodes = max(1, ceil(cores / resource.cores_per_node))
-            profile = self._profile(resource, qos)
+            profile = self._profile(resource)
             channel = FileChannel(
                 os.path.join(self._sandbox_root, f"pilot.{self._pilot_count:04d}")
             )
@@ -241,25 +235,13 @@ class SlurmEnactor(Enactor):
         self._prof.prof("pilot_active", uid=self._uid)
         self._logger.info("Pilot {} is running", pilot.job_id)
 
-    def _profile(self, resource: Resource, qos: str | None = None) -> LaunchProfile:
-        """
-        Return the resource's launch profile with the QoS and overrides applied.
-
-        The QoS is ``$SOCM_SLURM_QOS``, else the planned ``qos`` if the profile
-        has ``request_qos`` on, else the profile's own ``qos``.
-        """
+    def _profile(self, resource: Resource) -> LaunchProfile:
+        """Return the resource's launch profile with environment overrides applied."""
         profile = getattr(resource, "launch", None) or LaunchProfile()
-        selected_qos = profile.qos
-        if profile.request_qos and qos:
-            selected_qos = qos
-        env_qos = os.environ.get("SOCM_SLURM_QOS")
-        if env_qos:
-            selected_qos = env_qos
-
         overrides = {
             "account": os.environ.get("SOCM_SLURM_ACCOUNT"),
             "partition": os.environ.get("SOCM_SLURM_PARTITION"),
-            "qos": selected_qos,
+            "qos": os.environ.get("SOCM_SLURM_QOS"),
         }
         return profile.model_copy(update={k: v for k, v in overrides.items() if v})
 

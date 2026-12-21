@@ -304,7 +304,7 @@ Enactor (src/socm/enactor/)
        def __init__(self, sid):
            """Initialize enactor with session ID."""
 
-       def setup(self, resource, walltime, cores, execution_schema=None, qos=None):
+       def setup(self, resource, walltime, cores, execution_schema=None):
            """Set up the execution backend (create pilot job)."""
 
        def enact(self, workflows):
@@ -329,7 +329,7 @@ Uses RADICAL-Pilot framework for HPC task execution:
 .. code-block:: python
 
    class RPEnactor(Enactor):
-       def setup(self, resource, walltime, cores, execution_schema=None, qos=None):
+       def setup(self, resource, walltime, cores, execution_schema=None):
            # Submit pilot job and wait for PMGR_ACTIVE
            pdesc = rp.PilotDescription({"resource": f"so.{resource.name}", "cores": cores, ...})
            self._pilot = self._rp_pmgr.submit_pilots(pdesc)

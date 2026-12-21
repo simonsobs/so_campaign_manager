@@ -37,14 +37,6 @@ campaign runs as one pilot job in that tier. Otherwise it is split into several
 pilot jobs that run one after another, in the tier with the longest walltime that
 still allows those cores.
 
-The native SLURM enactor requests the planned tier with ``sbatch --qos`` when the
-resource's launch profile sets ``request_qos=True``, as Tiger 3 and Perlmutter do. The
-tier names must then be QoS names your account can use. Otherwise, or when the plan has
-no tier (``execution_schema = "batch"``), it requests the profile's ``qos``:
-``regular`` on Perlmutter, and none on the other resources, where SLURM chooses. Set
-``SOCM_SLURM_QOS`` to request another QoS in every case; the walltime is still limited
-by the planned tier.
-
 Specifying a Resource in Configuration
 --------------------------------------
 
