@@ -33,6 +33,7 @@ def test_cpu_and_memory_arguments():
         "--exact",
         "--cpu-bind=cores",
         "--mem-per-cpu=334M",
+        "--export=ALL",
     ]
 
 
@@ -54,6 +55,13 @@ def test_sandbox_and_extra_srun_args():
     task = TaskDescription(uid="t", executable="x", sandbox="/work/t")
     cmd = SrunLauncher(LaunchProfile(srun_args=["--network=foo"])).command(task, "/o")
     assert _options(cmd)[-2:] == ["--chdir=/work/t", "--network=foo"]
+
+
+def test_srun_args_can_override_export():
+    """``srun`` uses the last value of a repeated option."""
+    task = TaskDescription(uid="t", executable="x")
+    options = _options(SrunLauncher(LaunchProfile(srun_args=["--export=NONE"])).command(task, "/o"))
+    assert [o for o in options if o.startswith("--export")] == ["--export=ALL", "--export=NONE"]
 
 
 def test_openmp_environment_and_task_overrides():

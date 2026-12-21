@@ -401,12 +401,12 @@ def test_batch_script_without_modules_is_unchanged(tmp_path, resource, monkeypat
     assert f'exec "$python" -m socm.pilot.agent {channel.root}' in script
 
 
-def _run_one_workflow(tmp_path, resource):
+def _run_one_workflow(tmp_path, resource, workflow=None):
     enactor, recorder = _enactor(tmp_path)
     try:
         enactor.setup(resource=resource, walltime=10, cores=8)
         pilot = enactor._pilot
-        enactor.enact([_workflow(1, "true")])
+        enactor.enact([workflow or _workflow(1, "true")])
         recorder.wait_final([1])
         assert recorder.states[1] == States.DONE
         enactor.teardown()
@@ -433,6 +433,28 @@ def test_inherited_allocation_loads_modules(fake_module, tmp_path, resource, mon
     assert (fake_module / "python3.log").read_text()
     assert (Path(pilot.channel.root) / "pilot.sh").exists()
     assert pilot.proc.poll() == 0
+
+
+def _task_environment(tmp_path, resource, monkeypatch, environment=None):
+    """Run a task that prints variables set by a module, the manager and the launcher."""
+    # An exported shell function, as Lmod's: the fake executable cannot change the pilot's shell.
+    monkeypatch.setenv("BASH_FUNC_module%%", "() { export FROM_MODULE=module; }")
+    monkeypatch.setenv("FROM_MANAGER", "manager")
+    monkeypatch.setenv("OMP_NUM_THREADS", "99")
+    workflow = _workflow(1, 'echo "$FROM_MODULE $FROM_MANAGER $OMP_NUM_THREADS"', threads=2)
+    workflow.environment = environment
+    _run_one_workflow(tmp_path, _with_profile(resource, modules=["a"]), workflow)
+    return (tmp_path / "sandbox" / "wf1.1" / "workflow.1.out").read_text().split()
+
+
+def test_module_and_manager_environment_reach_task(fake_module, tmp_path, resource, monkeypatch):
+    # The launcher's thread count wins over the manager's.
+    assert _task_environment(tmp_path, resource, monkeypatch) == ["module", "manager", "2"]
+
+
+def test_workflow_environment_wins(fake_module, tmp_path, resource, monkeypatch):
+    environment = {"FROM_MODULE": "wf-a", "FROM_MANAGER": "wf-b", "OMP_NUM_THREADS": "7"}
+    assert _task_environment(tmp_path, resource, monkeypatch, environment) == ["wf-a", "wf-b", "7"]
 
 
 def test_failed_module_stops_pilot(fake_module, tmp_path, resource):

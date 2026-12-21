@@ -176,6 +176,17 @@ def test_failed_exit_code_and_launch_environment(no_slurm_env, fake_popen, tmp_p
     assert agent._free_cores == 8
 
 
+def test_export_all_with_slurm_export_env_none(no_slurm_env, fake_popen, monkeypatch, tmp_path):
+    """Check the command only: the fake ``srun`` does not filter the environment."""
+    monkeypatch.setenv("SLURM_EXPORT_ENV", "NONE")
+    agent, channel = _agent(tmp_path, cores=8)
+    channel.submit(_task("t"))
+    _step(agent)
+
+    cmd = fake_popen.instances[0].cmd
+    assert "--export=ALL" in cmd[1:cmd.index("bash")]
+
+
 def test_task_without_a_sandbox_gets_its_own_directory(no_slurm_env, fake_popen, tmp_path):
     agent, channel = _agent(tmp_path, cores=8)
     channel.submit(_task("a"))

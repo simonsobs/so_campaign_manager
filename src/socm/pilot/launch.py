@@ -31,7 +31,10 @@ class LaunchProfile(BaseModel):
         ``srun --mem-per-cpu`` (MB) used for tasks without a memory request.
         ``None`` leaves the site default (``DefMemPerCPU``) in charge.
     srun_args : list of str
-        Extra arguments appended to every ``srun``.
+        Extra arguments appended to every ``srun``. They come last, so they can
+        override the default ``--export=ALL``, which passes the agent's whole
+        environment to the task. To add a variable and keep the rest, use
+        ``--export=ALL,NAME=value``.
     account, partition, qos, constraint : str or None
         Passed to ``sbatch`` when set. ``qos`` is the fallback used when the
         planned QoS is not requested or the plan has none.
@@ -236,6 +239,8 @@ class SrunLauncher:
         cmd = ["srun", f"--job-name={task.uid}"]
         for handler in self._handlers:
             cmd += handler.srun_args(task, self._profile)
+        # Explicit, so that SLURM_EXPORT_ENV cannot drop the agent's environment.
+        cmd.append("--export=ALL")
         if task.sandbox:
             cmd.append(f"--chdir={task.sandbox}")
         cmd += list(self._profile.srun_args)
