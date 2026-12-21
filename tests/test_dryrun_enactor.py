@@ -87,6 +87,18 @@ def test_setup_stores_resource(mocked_profiler, mocked_logger, sample_resource):
 
     assert enactor._resource == sample_resource
 
+
+@mock.patch("socm.enactor.base.get_logger")
+@mock.patch("radical.utils.Profiler")
+def test_setup_accepts_qos(mocked_profiler, mocked_logger, sample_resource):
+    """Test that setup() accepts the planned QoS."""
+
+    enactor = DryrunEnactor(sid="test_session")
+    enactor.setup(resource=sample_resource, walltime=3600, cores=112, qos="short")
+
+    assert enactor._resource == sample_resource
+
+
 @mock.patch("socm.enactor.base.get_logger")
 @mock.patch("radical.utils.Profiler")
 @mock.patch("threading.Thread")

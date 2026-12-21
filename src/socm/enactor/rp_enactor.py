@@ -94,7 +94,14 @@ class RPEnactor(Enactor):
         self._rp_tmgr = rp.TaskManager(session=self._rp_session)
         self._logger.info("Enactor is ready")
 
-    def setup(self, resource: Resource, walltime: int, cores: int, execution_schema: str | None = None) -> None:
+    def setup(
+        self,
+        resource: Resource,
+        walltime: int,
+        cores: int,
+        execution_schema: str | None = None,
+        qos: str | None = None,
+    ) -> None:
         """
         Submit a RADICAL-Pilot pilot job and wait for it to become active.
 
@@ -114,6 +121,9 @@ class RPEnactor(Enactor):
         execution_schema : str or None, optional
             Access schema passed to RP. ``"batch"`` selects the SLURM batch
             schema; any other value (including ``None``) selects ``"local"``.
+        qos : str or None, optional
+            The planned QoS name. Accepted for interface compatibility and
+            unused.
         """
         self._resource = resource
 

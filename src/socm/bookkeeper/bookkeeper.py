@@ -448,11 +448,13 @@ class Bookkeeper:
                 batch_walltime = ceil(min(batch_duration * 1.25, max_walltime))
                 self._logger.debug(f"Resource max walltime for batch {batch_walltime}")
 
+                planned_qos = self._plan_result.qos
                 self._enactor.setup(
                     resource=self._resource,
                     walltime=batch_walltime,
                     cores=self._plan_result.ncores,
                     execution_schema=self._campaign["campaign"].execution_schema,
+                    qos=planned_qos.name if planned_qos is not None else None,
                 )
 
                 self._current_batch_wf_ids = set(plan_batch.graph.nodes())
