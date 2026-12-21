@@ -50,7 +50,7 @@ def _run(campaign, tmp_path, monkeypatch):
     return bookkeeper
 
 
-def test_campaign_runs_with_dependencies(fake_slurm, tmp_path, monkeypatch):
+def test_campaign_runs_with_dependencies(fake_module, tmp_path, monkeypatch):
     campaign, marker = _campaign(tmp_path)
     bookkeeper = _run(campaign, tmp_path, monkeypatch)
 
@@ -59,10 +59,10 @@ def test_campaign_runs_with_dependencies(fake_slurm, tmp_path, monkeypatch):
     lines = marker.read_text().split()
     assert sorted(lines[:2]) == ["a", "b"] and lines[2] == "c"
     assert all(execid.startswith("4242.") for execid in bookkeeper._workflows_execids.values())
-    assert (fake_slurm / "scancel.log").read_text().split() == ["4242"]
+    assert (fake_module / "scancel.log").read_text().split() == ["4242"]
 
 
-def test_failed_workflow_fails_campaign(fake_slurm, tmp_path, monkeypatch):
+def test_failed_workflow_fails_campaign(fake_module, tmp_path, monkeypatch):
     campaign, _ = _campaign(tmp_path, fail=True)
     bookkeeper = _run(campaign, tmp_path, monkeypatch)
 
