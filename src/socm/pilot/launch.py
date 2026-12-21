@@ -33,11 +33,7 @@ class LaunchProfile(BaseModel):
     srun_args : list of str
         Extra arguments appended to every ``srun``.
     account, partition, qos, constraint : str or None
-        Passed to ``sbatch`` when set. ``qos`` is the fallback used when the
-        planned QoS is not requested or the plan has none.
-    request_qos : bool
-        Whether the pilot requests the QoS chosen by the planner. The
-        resource's ``QosPolicy`` names must then be real SLURM QoS names.
+        Passed to ``sbatch`` when set.
     sbatch_args : list of str
         Extra ``sbatch`` arguments for the pilot job.
     modules : list of str
@@ -61,7 +57,6 @@ class LaunchProfile(BaseModel):
     account: str | None = None
     partition: str | None = None
     qos: str | None = None
-    request_qos: bool = False
     constraint: str | None = None
     sbatch_args: list[str] = Field(default_factory=lambda: ["--exclusive"])
     modules: list[str] = Field(default_factory=list)

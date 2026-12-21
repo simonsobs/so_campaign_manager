@@ -45,14 +45,7 @@ class DryrunEnactor(Enactor):
         self._prof.prof("enactor_started", uid=self._uid)
         self._logger.info("Enactor is ready")
 
-    def setup(
-        self,
-        resource: Resource,
-        walltime: int,
-        cores: int,
-        execution_schema: str | None = None,
-        qos: str | None = None,
-    ) -> None:
+    def setup(self, resource: Resource, walltime: int, cores: int, execution_schema: str | None = None) -> None:
         """
         Set up the dry-run enactor with resource configuration.
 
@@ -66,8 +59,6 @@ class DryrunEnactor(Enactor):
             Number of cores (unused in dry run).
         execution_schema : str or None, optional
             The access schema (unused in dry run).
-        qos : str or None, optional
-            The planned QoS name (unused in dry run).
         """
         self._resource = resource
 

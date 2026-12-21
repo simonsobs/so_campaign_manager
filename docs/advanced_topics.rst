@@ -167,8 +167,8 @@ Custom Enactors
 An enactor subclasses :class:`~socm.enactor.base.Enactor` and runs workflows on a
 backend. The Bookkeeper calls:
 
-* ``setup(resource, walltime, cores, execution_schema, qos)`` before each batch, to
-  start its allocation. ``qos`` is the planned QoS name, or ``None``;
+* ``setup(resource, walltime, cores, execution_schema)`` before each batch, to start
+  its allocation;
 * ``enact(workflows)`` to submit workflows whose dependencies are done;
 * ``teardown()`` after each batch, and ``terminate()`` once at shutdown;
 * ``register_state_cb(cb)`` to receive state changes.
