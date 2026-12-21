@@ -42,6 +42,9 @@ def test_tiger_resource_init():
     assert isinstance(resource._existing_jobs, dict)
     assert len(resource._existing_jobs) == 0
 
+    assert resource.launch.modules == ["soconda"]
+
+
 
 def test_tiger_resource_custom_values():
     """Test TigerResource with custom values overriding defaults."""
