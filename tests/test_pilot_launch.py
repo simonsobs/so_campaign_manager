@@ -117,6 +117,10 @@ def _run_payload(cmd, tmp_path):
     return subprocess.run(payload, check=False, env=env, cwd=tmp_path, capture_output=True, text=True)
 
 
+def test_profile_modules_default_empty():
+    assert LaunchProfile().modules == []
+
+
 def test_payload_records_step_id_and_keeps_exit_code(tmp_path):
     task = TaskDescription(uid="t", executable="sh", arguments=["-c", "echo 'a b'; exit 3"])
     result = _run_payload(SrunLauncher(LaunchProfile()).command(task, str(tmp_path)), tmp_path)

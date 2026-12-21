@@ -1,6 +1,8 @@
 """Tests for socm.enactor.slurm_enactor (native pilot client)."""
 
 import os
+import shlex
+import sys
 import threading
 import time
 from pathlib import Path
@@ -15,6 +17,9 @@ from socm.enactor.slurm_enactor import SlurmEnactor
 from socm.pilot.launch import LaunchProfile
 from socm.resources import TigerResource
 from socm.utils.states import States
+
+# The start-up error names the pilot's pilot.out.
+_FAILED_TO_START = r"failed to start: .*; see .*/pilot\.0001/pilot\.out$"
 
 
 # --------------------------------------------------------------------------- #
@@ -282,9 +287,142 @@ def test_gpu_workflow_on_cpu_resource_fails(fake_slurm, tmp_path, resource):
 def test_setup_fails_when_job_dies_before_running(fake_slurm, tmp_path, resource, monkeypatch):
     monkeypatch.setenv("SOCM_PILOT_PYTHON", "false")
     enactor, _ = _enactor(tmp_path)
-    with pytest.raises(RuntimeError, match="failed to start"):
+    with pytest.raises(RuntimeError, match=_FAILED_TO_START):
         enactor.setup(resource=resource, walltime=10, cores=8)
     enactor.terminate()
+
+
+# --------------------------------------------------------------------------- #
+# Modules and pre_exec before the agent starts
+# --------------------------------------------------------------------------- #
+def _with_profile(resource, **update):
+    return resource.model_copy(update={"launch": resource.launch.model_copy(update=update)})
+
+
+def _pilot_out(tmp_path):
+    return (tmp_path / "sandbox" / "pilot.0001" / "pilot.out").read_text()
+
+
+def _setup_fails(tmp_path, resource):
+    """Run ``setup``, expect it to fail and return the pilot's ``pilot.out``."""
+    enactor, _ = _enactor(tmp_path)
+    try:
+        with pytest.raises(RuntimeError, match=_FAILED_TO_START):
+            enactor.setup(resource=resource, walltime=10, cores=8)
+    finally:
+        enactor.terminate()
+    return _pilot_out(tmp_path)
+
+
+def _failing_python(tmp_path):
+    """Write an interpreter that always fails, as one without socm would."""
+    stub = tmp_path / "python"
+    stub.write_text("#!/bin/sh\nexit 1\n")
+    stub.chmod(0o755)
+    return stub
+
+
+def _write_script(tmp_path, resource):
+    from socm.pilot.channel import FileChannel
+
+    enactor, _ = _enactor(tmp_path)
+    channel = FileChannel(str(tmp_path / "p"))
+    path = enactor._write_batch_script(channel, resource.launch, nodes=1, walltime=10)
+    return channel, Path(path).read_text()
+
+
+def test_batch_script_loads_modules_before_pre_exec(tmp_path, resource):
+    _, script = _write_script(tmp_path, _with_profile(resource, modules=["gcc/12", "python/3.11"]))
+
+    positions = [
+        script.index(text)
+        for text in (
+            "command -v module",
+            "module load gcc/12\n",
+            "module load python/3.11\n",
+            "echo pre-exec\n",
+            "python=$(command -v python3) || python=",
+            'exec "$python"',
+        )
+    ]
+    assert positions == sorted(positions)
+    assert "module purge" not in script
+    assert "socm_fail 'module load gcc/12 failed'" in script
+    assert "socm_fail 'pre_exec line failed: echo pre-exec'" in script
+
+
+def test_batch_script_without_modules_is_unchanged(tmp_path, resource, monkeypatch):
+    monkeypatch.delenv("SOCM_PILOT_PYTHON", raising=False)
+    channel, script = _write_script(tmp_path, resource)
+
+    assert "module" not in script
+    assert f"\npython={shlex.quote(sys.executable)}\n" in script
+    assert f'exec "$python" -m socm.pilot.agent {channel.root}' in script
+
+
+def _run_one_workflow(tmp_path, resource):
+    enactor, recorder = _enactor(tmp_path)
+    try:
+        enactor.setup(resource=resource, walltime=10, cores=8)
+        pilot = enactor._pilot
+        enactor.enact([_workflow(1, "true")])
+        recorder.wait_final([1])
+        assert recorder.states[1] == States.DONE
+        enactor.teardown()
+    finally:
+        enactor.terminate()
+    return pilot
+
+
+def test_batch_pilot_loads_modules(fake_module, tmp_path, resource, monkeypatch):
+    # The modules' python3 wins over SOCM_PILOT_PYTHON, which would fail.
+    monkeypatch.setenv("SOCM_PILOT_PYTHON", str(_failing_python(tmp_path)))
+    _run_one_workflow(tmp_path, _with_profile(resource, modules=["a", "b"]))
+
+    assert (fake_module / "module.log").read_text() == "load a\nload b\n"
+    assert (fake_module / "python3.log").read_text()
+
+
+def test_inherited_allocation_loads_modules(fake_module, tmp_path, resource, monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "999")
+    monkeypatch.setenv("SOCM_PILOT_PYTHON", str(_failing_python(tmp_path)))
+    pilot = _run_one_workflow(tmp_path, _with_profile(resource, modules=["a", "b"]))
+
+    assert (fake_module / "module.log").read_text() == "load a\nload b\n"
+    assert (fake_module / "python3.log").read_text()
+    assert (Path(pilot.channel.root) / "pilot.sh").exists()
+    assert pilot.proc.poll() == 0
+
+
+def test_failed_module_stops_pilot(fake_module, tmp_path, resource):
+    out = _setup_fails(tmp_path, _with_profile(resource, modules=["ok", "broken/1"]))
+
+    assert "socm pilot: module load broken/1 failed" in out
+    assert (fake_module / "module.log").read_text() == "load ok\nload broken/1\n"
+    assert not (fake_module / "python3.log").exists()
+
+
+@pytest.mark.parametrize("inherited", [False, True])
+def test_failed_pre_exec_stops_pilot(fake_slurm, tmp_path, resource, monkeypatch, inherited):
+    if inherited:
+        monkeypatch.setenv("SLURM_JOB_ID", "999")
+    out = _setup_fails(tmp_path, _with_profile(resource, pre_exec=["true; false"]))
+
+    assert "socm pilot: pre_exec line failed: true; false" in out
+
+
+def test_missing_module_command_stops_pilot(fake_slurm, tmp_path, resource):
+    out = _setup_fails(tmp_path, _with_profile(resource, modules=["a"]))
+
+    assert "socm pilot: the 'module' command is not available" in out
+
+
+def test_python_without_agent_gives_clear_message(fake_slurm, tmp_path, resource, monkeypatch):
+    stub = _failing_python(tmp_path)
+    monkeypatch.setenv("SOCM_PILOT_PYTHON", str(stub))
+    out = _setup_fails(tmp_path, resource)
+
+    assert f"socm pilot: {stub} cannot import socm.pilot.agent" in out
 
 
 def test_setup_raises_when_sbatch_fails(fake_slurm, tmp_path, resource, monkeypatch):

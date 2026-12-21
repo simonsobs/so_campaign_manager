@@ -1,3 +1,4 @@
+import shlex
 import sys
 from pathlib import Path
 from unittest import mock
@@ -416,6 +417,8 @@ def fake_slurm(tmp_path, monkeypatch):
     monkeypatch.delenv("SLURM_MEM_PER_CPU", raising=False)
     for var in ("SOCM_SLURM_ACCOUNT", "SOCM_SLURM_PARTITION", "SOCM_SLURM_QOS", "SOCM_PILOT_SANDBOX"):
         monkeypatch.delenv(var, raising=False)
+    # Lmod exports ``module`` as a shell function, which would hide a fake one.
+    monkeypatch.delenv("BASH_FUNC_module%%", raising=False)
     yield fake_dir
 
     # Make sure no fake job outlives the test.
@@ -425,3 +428,32 @@ def fake_slurm(tmp_path, monkeypatch):
             os.kill(int(pid_file.read_text()), 9)
         except (OSError, ValueError):
             pass
+
+
+_FAKE_MODULE = r"""#!/bin/bash
+echo "$*" >> "$FAKE_SLURM_DIR/module.log"
+case "$2" in broken*) exit 1 ;; esac
+exit 0
+"""
+
+
+@pytest.fixture
+def fake_module(fake_slurm):
+    """
+    Put a fake ``module`` command and a ``python3`` in the fake SLURM ``bin``.
+
+    ``module`` logs its arguments to ``module.log`` and fails for names
+    starting with ``broken``. ``python3`` logs its arguments to
+    ``python3.log`` and runs the test's interpreter.
+    """
+    bin_dir = fake_slurm / "bin"
+    python3 = (
+        "#!/bin/bash\n"
+        'echo "$*" >> "$FAKE_SLURM_DIR/python3.log"\n'
+        f'exec {shlex.quote(sys.executable)} "$@"\n'
+    )
+    for name, body in (("module", _FAKE_MODULE), ("python3", python3)):
+        path = bin_dir / name
+        path.write_text(body)
+        path.chmod(0o755)
+    return fake_slurm
