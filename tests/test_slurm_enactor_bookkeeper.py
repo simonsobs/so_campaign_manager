@@ -60,6 +60,8 @@ def test_campaign_runs_with_dependencies(fake_module, tmp_path, monkeypatch):
     assert sorted(lines[:2]) == ["a", "b"] and lines[2] == "c"
     assert all(execid.startswith("4242.") for execid in bookkeeper._workflows_execids.values())
     assert (fake_module / "scancel.log").read_text().split() == ["4242"]
+    # The tier planned for the 60-minute deadline.
+    assert "#SBATCH --qos=test\n" in (fake_module / "last.sbatch").read_text()
 
 
 def test_failed_workflow_fails_campaign(fake_module, tmp_path, monkeypatch):

@@ -43,6 +43,8 @@ def test_tiger_resource_init():
     assert len(resource._existing_jobs) == 0
 
     assert resource.launch.modules == ["soconda"]
+    assert resource.launch.request_qos is True
+    assert resource.launch.qos is None
 
 
 
