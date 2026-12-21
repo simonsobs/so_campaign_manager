@@ -15,6 +15,9 @@ class TigerResource(Resource):
     tier. The planner iterates this list in order and selects the first
     tier that satisfies a job's walltime and core requirements.
 
+    When Tiger 3 is used we automatically load module `soconda` for all tasks
+    and the agent.
+
     Attributes
     ----------
     name : str
@@ -53,7 +56,7 @@ class TigerResource(Resource):
     # ``--cpu-bind=none`` and per-CPU memory match the patched RADICAL-Pilot
     # srun launch method used on Tiger 3. QoS is assigned by SLURM from the
     # walltime, so it is not requested explicitly.
-    launch: LaunchProfile = LaunchProfile(account="simonsobs", cpu_bind="none")
+    launch: LaunchProfile = LaunchProfile(account="simonsobs", cpu_bind="none", modules=["soconda"])
 
     def __init__(self, **data):
         super().__init__(**data)
