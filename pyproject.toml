@@ -105,7 +105,6 @@ dev = [
     "pytest-cov>=2.6",
     "coveralls>=1.5",
     "pytest>=4.6",
-    "hypothesis",
     "pre-commit",
     "mypy>=1.0.0",
     "taskipy",
@@ -113,7 +112,7 @@ dev = [
     "types-pytz",
     "types-toml",
     "types-mock",
-    "ipython"
+    "ipython",
 ]
 docs = [
     "sphinx",

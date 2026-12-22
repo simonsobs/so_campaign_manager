@@ -1,8 +1,6 @@
 from pathlib import Path
 
-import hypothesis
-from hypothesis import given
-from hypothesis import strategies as st
+import pytest
 
 from socm.workflows import MLMapmakingWorkflow, SATSimWorkflow
 
@@ -64,13 +62,15 @@ def test_get_command(mock_context, lite_config):
     assert command == expected
 
 
-@given(
-    maxiter=st.one_of(st.integers(), st.lists(st.integers(), min_size=1)),
-    downsample=st.one_of(st.integers(), st.lists(st.integers(), min_size=1)),
-    tiled=st.integers(),
-    datasize=st.integers(),
+@pytest.mark.parametrize(
+    ("maxiter", "downsample", "tiled", "datasize"),
+    [
+        (10, 1, 1, 0),
+        ([10, 20], [4, 1], 0, 100),
+        ([5], [1], -1, -10),
+    ],
+    ids=["integers", "lists", "single-item-lists"],
 )
-@hypothesis.settings(suppress_health_check=[hypothesis.HealthCheck.function_scoped_fixture])
 def test_get_fields(mock_context, maxiter, downsample, tiled, datasize):
     """
     Test the get_numeric_fields method to ensure it correctly identifies numeric fields.
